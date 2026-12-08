@@ -1,0 +1,77 @@
+#include "StdAfx.h"
+#include "BuildingBlocks/ModularKit/Widgets/BuildingBlocks_WidgetRadialProgressMeterSceneNode.h"
+
+#include "BuildingBlocks/BuildingBlocks_Types.h"
+#include "Defs/BuildingBlocksComponentParameters_edef.inl"
+#include <CryCore/Assert/CigAssert.h>
+#include <CryCore/CryString.h>
+#include <CryDataCore/IDataCore.h>
+#include <CryLocalization/ILocalizationManager.h>
+#include <CrySystem/ISystem.h>
+#include <CryTags/ITagDatabase.h>
+#include <cstddef>
+
+CBuildingBlocks_SceneNode* SBuildingBlocks_WidgetRadialProgressMeterDef::CreateSceneNode(
+	IBuildingBlocksCanvasEnvironment& rEnvironment,
+	const CBindingsURL& rNamespaceURL) const
+{
+	return new CBuildingBlocks_RadialProgressMeterWidgetSceneNode(*this, rEnvironment, rNamespaceURL);
+}
+
+class BuildingBlocks_RadialProgressMeterWidgetSceneNode_AutoRegister : public IDataCoreStructureAutoRegister
+{
+public:
+	virtual void Register() override
+	{
+		if (!IDataCoreStructureAutoRegister::IsRegistering())
+		{
+			cigHandleCodeAssertStaticMessage(
+				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:"
+				"974;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
+		}
+
+		ISystem* const pSystem = gEnv->pSystem;
+		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
+		{
+			cigHandleCodeAssertStaticMessage(
+				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:975"
+				";Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct "
+				"in appropriate module");
+		}
+
+		IDataCore* const pDC = gEnv->pSystem->GetIDataCore();
+		static SRecordCreator<SBuildingBlocks_WidgetRadialProgressMeterDef> creator;
+		static SDataCoreFieldDesc defs[5] =
+		{
+			SDataCoreFieldDesc::Create<SBuildingBlocks_ComponentLabelPropertiesDef>("labelProperties", offsetof(SBuildingBlocks_WidgetRadialProgressMeterDef, m_labelProperties)),
+			SDataCoreFieldDesc::Create<SBuildingBlocks_ComponentCaptionPropertiesDef>("captionProperties", offsetof(SBuildingBlocks_WidgetRadialProgressMeterDef, m_captionProperties)),
+			SDataCoreFieldDesc::Create<EBuildingBlocks_ProgressMeterState::Enum>("meterState", offsetof(SBuildingBlocks_WidgetRadialProgressMeterDef, m_meterState)),
+			SDataCoreFieldDesc::Create<float>("progress", offsetof(SBuildingBlocks_WidgetRadialProgressMeterDef, m_progress)),
+			SDataCoreFieldDesc()
+		};
+		pDC->RegisterStruct(
+			"BuildingBlocks_WidgetRadialProgressMeter",
+			&creator,
+			defs,
+			4u,
+			"BuildingBlocks_WidgetCanvas",
+			false,
+			sizeof(SBuildingBlocks_WidgetRadialProgressMeterDef));
+	}
+};
+
+static BuildingBlocks_RadialProgressMeterWidgetSceneNode_AutoRegister s__BuildingBlocks_RadialProgressMeterWidgetSceneNode_AutoRegister;
+
+void CBuildingBlocks_RadialProgressMeterWidgetSceneNode::OnInitializeIntrinsicInputs()
+{
+	InitializeBooleanParamField(EBuildingBlocksComponentParameter::ParamInput0, m_rComponentDef->m_labelProperties.m_show);
+	InitializeBooleanParamField(EBuildingBlocksComponentParameter::ParamInput1, m_rComponentDef->m_captionProperties.m_show);
+	InitializeIntegerParamField(EBuildingBlocksComponentParameter::ParamInput0, m_rComponentDef->m_labelProperties.m_caseModifier);
+	InitializeIntegerParamField(EBuildingBlocksComponentParameter::ParamInput1, m_rComponentDef->m_captionProperties.m_caseModifier);
+	InitializeIntegerParamField(EBuildingBlocksComponentParameter::ParamInput2, m_rComponentDef->m_labelProperties.m_style);
+	InitializeIntegerParamField(EBuildingBlocksComponentParameter::ParamInput3, m_rComponentDef->m_captionProperties.m_style);
+	InitializeIntegerParamField(EBuildingBlocksComponentParameter::ParamInput4, m_rComponentDef->m_meterState);
+	InitializeNumberParamField(EBuildingBlocksComponentParameter::ParamInput0, m_rComponentDef->m_progress);
+	InitializeLocalizationParamField(EBuildingBlocksComponentParameter::ParamInput0, CLocString(m_rComponentDef->m_labelProperties.m_label));
+	InitializeLocalizationParamField(EBuildingBlocksComponentParameter::ParamInput1, CLocString(m_rComponentDef->m_captionProperties.m_caption));
+}

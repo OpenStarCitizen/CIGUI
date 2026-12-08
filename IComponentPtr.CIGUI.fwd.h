@@ -1,0 +1,42 @@
+#pragma once
+
+template<typename T>
+class TComponentPtr;
+
+class CEntityComponentUIBindingsConsumer;
+class CEntityComponentUIBindingsSubsumption;
+class CEntityComponentUIBindingsVendor;
+class CEntityComponentUIBuildingBlocks;
+class CEntityComponentUIEntityService;
+class CEntityComponentUIOwner;
+class CEntityComponentUIPaintRenderNode;
+class CEntityComponentUIPrimitiveRenderNode;
+class CEntityComponentUIRenderToTexture;
+class CEntityComponentUserArrays;
+class CEntityComponentUserVariables;
+class CUIAudioComponent;
+
+using CEntityComponentUIBindingsConsumerPtr = TComponentPtr<CEntityComponentUIBindingsConsumer>;
+using CEntityComponentUIBindingsConsumerConstPtr = TComponentPtr<const CEntityComponentUIBindingsConsumer>;
+using CEntityComponentUIBindingsSubsumptionPtr = TComponentPtr<CEntityComponentUIBindingsSubsumption>;
+using CEntityComponentUIBindingsSubsumptionConstPtr = TComponentPtr<const CEntityComponentUIBindingsSubsumption>;
+using CEntityComponentUIBindingsVendorPtr = TComponentPtr<CEntityComponentUIBindingsVendor>;
+using CEntityComponentUIBindingsVendorConstPtr = TComponentPtr<const CEntityComponentUIBindingsVendor>;
+using CEntityComponentUIBuildingBlocksPtr = TComponentPtr<CEntityComponentUIBuildingBlocks>;
+using CEntityComponentUIBuildingBlocksConstPtr = TComponentPtr<const CEntityComponentUIBuildingBlocks>;
+using CEntityComponentUIEntityServicePtr = TComponentPtr<CEntityComponentUIEntityService>;
+using CEntityComponentUIEntityServiceConstPtr = TComponentPtr<const CEntityComponentUIEntityService>;
+using CEntityComponentUIOwnerPtr = TComponentPtr<CEntityComponentUIOwner>;
+using CEntityComponentUIOwnerConstPtr = TComponentPtr<const CEntityComponentUIOwner>;
+using CEntityComponentUIPaintRenderNodePtr = TComponentPtr<CEntityComponentUIPaintRenderNode>;
+using CEntityComponentUIPaintRenderNodeConstPtr = TComponentPtr<const CEntityComponentUIPaintRenderNode>;
+using CEntityComponentUIPrimitiveRenderNodePtr = TComponentPtr<CEntityComponentUIPrimitiveRenderNode>;
+using CEntityComponentUIPrimitiveRenderNodeConstPtr = TComponentPtr<const CEntityComponentUIPrimitiveRenderNode>;
+using CEntityComponentUIRenderToTexturePtr = TComponentPtr<CEntityComponentUIRenderToTexture>;
+using CEntityComponentUIRenderToTextureConstPtr = TComponentPtr<const CEntityComponentUIRenderToTexture>;
+using CEntityComponentUserArraysPtr = TComponentPtr<CEntityComponentUserArrays>;
+using CEntityComponentUserArraysConstPtr = TComponentPtr<const CEntityComponentUserArrays>;
+using CEntityComponentUserVariablesPtr = TComponentPtr<CEntityComponentUserVariables>;
+using CEntityComponentUserVariablesConstPtr = TComponentPtr<const CEntityComponentUserVariables>;
+using CUIAudioComponentPtr = TComponentPtr<CUIAudioComponent>;
+using CUIAudioComponentConstPtr = TComponentPtr<const CUIAudioComponent>;
