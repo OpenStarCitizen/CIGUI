@@ -247,11 +247,7 @@ SBuildingBlocks_VirtualScrollPosition CBuildingBlocks_LayoutBasePolicy::Calculat
 {
 	const char* pName = m_rSceneNode.GetName();
 	const char* pAssetName = m_rSceneNode.Development_GetAssetName();
-	cigHandleDataAssertDynamicMessageImpl(
-		pAssetName,
-		EDevTeam::UITech,
-		"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/Policies/BuildingBlocks_LayoutBasePolicy.cpp:215;[BuildingBlocks] '%s' requesting virtualization on layout model which isn't supported",
-		pName);
+	CRY_ASSERT_DATA(pAssetName, EDevTeam::UITech, false, "[BuildingBlocks] '%s' requesting virtualization on layout model which isn't supported", pName);
 	return SBuildingBlocks_VirtualScrollPosition();
 }
 
@@ -259,11 +255,7 @@ uint64 CBuildingBlocks_LayoutBasePolicy::CalculateVisualElementCount() const
 {
 	const char* pName = m_rSceneNode.GetName();
 	const char* pAssetName = m_rSceneNode.Development_GetAssetName();
-	cigHandleDataAssertDynamicMessageImpl(
-		pAssetName,
-		EDevTeam::UITech,
-		"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/Policies/BuildingBlocks_LayoutBasePolicy.cpp:223;[BuildingBlocks] '%s' requesting virtualization on layout model which isn't supported",
-		pName);
+	CRY_ASSERT_DATA(pAssetName, EDevTeam::UITech, false, "[BuildingBlocks] '%s' requesting virtualization on layout model which isn't supported", pName);
 	return 0;
 }
 

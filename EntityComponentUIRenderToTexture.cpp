@@ -176,14 +176,7 @@ void ValidateSubObjectAspectRatio(
 		const float currentAspect = size.x / maxYZ;
 		if (pLastSubObjectName != nullptr && std::abs(static_cast<double>(currentAspect - fLastAspectRatio)) > 0.05)
 		{
-			cigHandleDataAssertDynamicMessageImpl(
-				assetPath,
-				DevTeam::GetFromPath(assetPath),
-				"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\EntityComponentUIRenderToTexture.cpp:118;Mismatched Aspect ratio across SubObjects '%s' and '%s' - '%.2f' vs '%.2f' - RTT Will be stretched!!",
-				subObjName,
-				pLastSubObjectName,
-				static_cast<double>(fLastAspectRatio),
-				static_cast<double>(currentAspect));
+			CRY_ASSERT_DATA(assetPath, DevTeam::GetFromPath(assetPath), false, "Mismatched Aspect ratio across SubObjects '%s' and '%s' - '%.2f' vs '%.2f' - RTT Will be stretched!!", subObjName, pLastSubObjectName, static_cast<double>(fLastAspectRatio), static_cast<double>(currentAspect));
 		}
 		else
 		{
@@ -376,23 +369,7 @@ ECalculateAspectRatioResult CEntityComponentUIRenderToTexture::CalculateGeometry
 					if (!localRot.IsOrthonormalRH(0.1f))
 					{
 						const char* assetPath = pStatObj->GetFilePath();
-						cigHandleDataAssertDynamicMessageImpl(
-							assetPath,
-							DevTeam::GetFromPath(assetPath),
-							"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\EntityComponentUIRenderToTexture.cpp:224;Found non Orthogonal Matrix[(%f, %f, %f, %f), (%f, %f, %f, %f), (%f, %f, %f, %f)] on subobject: %s",
-							static_cast<double>(localTM.m00),
-							static_cast<double>(localTM.m01),
-							static_cast<double>(localTM.m02),
-							static_cast<double>(localTM.m03),
-							static_cast<double>(localTM.m10),
-							static_cast<double>(localTM.m11),
-							static_cast<double>(localTM.m12),
-							static_cast<double>(localTM.m13),
-							static_cast<double>(localTM.m20),
-							static_cast<double>(localTM.m21),
-							static_cast<double>(localTM.m22),
-							static_cast<double>(localTM.m23),
-							pSubObj->name.c_str());
+						CRY_ASSERT_DATA(assetPath, DevTeam::GetFromPath(assetPath), false, "Found non Orthogonal Matrix[(%f, %f, %f, %f), (%f, %f, %f, %f), (%f, %f, %f, %f)] on subobject: %s", static_cast<double>(localTM.m00), static_cast<double>(localTM.m01), static_cast<double>(localTM.m02), static_cast<double>(localTM.m03), static_cast<double>(localTM.m10), static_cast<double>(localTM.m11), static_cast<double>(localTM.m12), static_cast<double>(localTM.m13), static_cast<double>(localTM.m20), static_cast<double>(localTM.m21), static_cast<double>(localTM.m22), static_cast<double>(localTM.m23), pSubObj->name.c_str());
 						localTM.OrthonormalizeFast();
 					}
 					offset = QuatT_tpl<float>(localTM);
@@ -427,16 +404,12 @@ ECalculateAspectRatioResult CEntityComponentUIRenderToTexture::CalculateGeometry
 		}
 		else
 		{
-			cigHandleCodeAssertStaticMessage("pStatObj;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\EntityComponentUIRenderToTexture.cpp:256;bFoundStatObj was true but StatObj not assigned. Something has gone wrong in this function.");
+			CRY_ASSERT_MESSAGE(false, "bFoundStatObj was true but StatObj not assigned. Something has gone wrong in this function.");
 		}
 
 		const IEntity* pEntity = GetEntity();
 		const char* entityName = (pEntity != nullptr) ? pEntity->GetName() : "null";
-		cigHandleDataAssertDynamicMessageImpl(
-			assetPath,
-			DevTeam::GetFromPath(assetPath),
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\EntityComponentUIRenderToTexture.cpp:258;Failed to CalculateGeometryAspectRatio, StatObj and/or Material was invalid. Could not find any RTT materials associated. Entity: '%s'",
-			entityName);
+		CRY_ASSERT_DATA(assetPath, DevTeam::GetFromPath(assetPath), false, "Failed to CalculateGeometryAspectRatio, StatObj and/or Material was invalid. Could not find any RTT materials associated. Entity: '%s'", entityName);
 		return static_cast<ECalculateAspectRatioResult>(1);
 	}
 
@@ -870,12 +843,7 @@ void CEntityComponentUIRenderToTexture::DestroyRTTO()
 {
 	const SUIRenderToTextureEntityComponentParams& params = static_cast<const SUIRenderToTextureEntityComponentParams&>(GetDataCoreParams());
 	const RuntimeImageSource::Enum imageSource = params.m_runtimeImageSource;
-	if (static_cast<unsigned int>(imageSource) >= 15u)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"imageSource < RuntimeImageSource::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\ICIGUI/RuntimeImageTypes.h:82;SCEvt_UnregisterRuntimeImageSource : imageSource of %d out of bounds",
-			static_cast<int>(imageSource));
-	}
+	CRY_ASSERT_MESSAGE(imageSource < RuntimeImageSource::COUNT, "SCEvt_UnregisterRuntimeImageSource : imageSource of %d out of bounds", static_cast<int>(imageSource));
 
 	SCEvt_UnregisterRuntimeImageSource unregisterEvent(imageSource);
 	QueueRuntimeImageEvent(*this, params.m_runtimeImageToAggregate, unregisterEvent);
@@ -1343,14 +1311,7 @@ void CEntityComponentUIRenderToTexture::CreateRTTO()
 					const int maxDim = std::max(pFallbackTexture->GetWidth(), pFallbackTexture->GetHeight());
 					if (maxDim > 128)
 					{
-						cigHandleDataAssertDynamicMessageImpl(
-							params.m_fallbackTextureOnOnload.c_str(),
-							EDevTeam::UITech,
-							"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\EntityComponentUIRenderToTexture.cpp:1224;[UI RenderToTexture] Entity '%s' is using a fallback texture with dimensions of '%d' x '%d' which is too large.\nPlease specify a texture with width and height smaller than '%d.",
-							GetEntity()->GetName(),
-							pFallbackTexture->GetWidth(),
-							pFallbackTexture->GetHeight(),
-							128);
+						CRY_ASSERT_DATA(params.m_fallbackTextureOnOnload.c_str(), EDevTeam::UITech, false, "[UI RenderToTexture] Entity '%s' is using a fallback texture with dimensions of '%d' x '%d' which is too large.\nPlease specify a texture with width and height smaller than '%d.", GetEntity()->GetName(), pFallbackTexture->GetWidth(), pFallbackTexture->GetHeight(), 128);
 						pFallbackTexture = nullptr;
 					}
 				}
@@ -1432,12 +1393,7 @@ void CEntityComponentUIRenderToTexture::CreateRTTO()
 	}
 
 	const RuntimeImageSource::Enum imageSource = params.m_runtimeImageSource;
-	if (static_cast<unsigned int>(imageSource) > static_cast<unsigned int>(RuntimeImageSource::LAST))
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"imageSource >= RuntimeImageSource::FIRST && imageSource <= RuntimeImageSource::LAST;C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\ICIGUI/RuntimeImageTypes.h:68;SCEvt_RegisterRuntimeImageSource : imageSource of %d out of bounds",
-			static_cast<int>(imageSource));
-	}
+	CRY_ASSERT_MESSAGE(imageSource >= RuntimeImageSource::FIRST && imageSource <= RuntimeImageSource::LAST, "SCEvt_RegisterRuntimeImageSource : imageSource of %d out of bounds", static_cast<int>(imageSource));
 
 	SCEvt_RegisterRuntimeImageSource registerEvent(imageSource, m_rttWrapperPtr);
 	QueueRuntimeImageEvent(*this, params.m_runtimeImageToAggregate, registerEvent);
@@ -1532,7 +1488,7 @@ float CEntityComponentUIRenderToTexture::GetHostAspectRatio(UIRenderToTextureTar
 		{
 			return params.m_secondaryTarget.Get().m_staticAspectRatio;
 		}
-		cigHandleCodeAssertStaticMessage("false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\EntityComponentUIRenderToTexture.cpp:1316;[UI RenderToTexture] Secondary target not found");
+		CRY_ASSERT_MESSAGE(false, "[UI RenderToTexture] Secondary target not found");
 	}
 	return m_aspectRatio;
 }

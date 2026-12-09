@@ -20,12 +20,7 @@ void CBuildingBlocks_RenderToTextureOwnerBase::AddLight(IRenderToTextureObject* 
 
 void CBuildingBlocks_RenderToTextureOwnerBase::RemoveLight(IRenderToTextureObject* pRTTO)
 {
-	if (--m_numberOfActiveLights < 0)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_numberOfActiveLights >= 0;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_RenderToTextureOwnerBase.cpp:32;[BuildingBlocks] %s : Number of active lights is below zero",
-			"CBuildingBlocks_RenderToTextureOwnerBase::RemoveLight");
-	}
+	CRY_ASSERT_MESSAGE(m_numberOfActiveLights >= 0, "[BuildingBlocks] %s : Number of active lights is below zero", "CBuildingBlocks_RenderToTextureOwnerBase::RemoveLight");
 
 	if (m_numberOfActiveLights == 0)
 	{

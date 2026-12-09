@@ -302,12 +302,7 @@ void CBuildingBlocks_SVGParser::OnSystemEvent(ESystemEvent event, UINT_PTR wpara
 
 void CBuildingBlocks_SVGParser::OnFileChange(const SFileChangeInfo& fileInfo)
 {
-	if (m_initJobState.m_pWorkItem != nullptr
-		&& gEnv->pJobManager->IsBackgroundJobRunning(m_initJobState.m_pWorkItem, m_initJobState.m_nSalt))
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_initJobState.IsJobDone();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_SVGParser.cpp:287;");
-	}
+	CRY_ASSERT(m_initJobState.IsJobDone());
 
 	const uint32 hashId = MakeHash(fileInfo.filename.c_str());
 	const EFileChangeType changeType = fileInfo.changeType;

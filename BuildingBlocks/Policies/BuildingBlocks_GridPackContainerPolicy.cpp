@@ -238,12 +238,8 @@ float CBuildingBlocks_GridPackContainerPolicy::GetNumberField(EBuildingBlocksNum
 
 EBuildingBlocks_GridPackDirection::Enum CBuildingBlocks_GridPackContainerPolicy::GetGridPackDirectionAsEnum() const
 {
-	if (m_rSceneNode.GetField(EBuildingBlocksIntegerField::GridPackDirection) < 0
-		|| m_rSceneNode.GetField(EBuildingBlocksIntegerField::GridPackDirection) >= EBuildingBlocks_GridPackDirection::COUNT)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_rSceneNode.GetField(EBuildingBlocksIntegerField::GridPackDirection) >= 0 && m_rSceneNode.GetField(EBuildingBlocksIntegerField::GridPackDirection) < EBuildingBlocks_GridPackDirection::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/Policies/BuildingBlocks_GridPackContainerPolicy.cpp:226;EBuildingBlocks_GridPackDirection : Type out of bounds");
-	}
+	CRY_ASSERT_MESSAGE(!(m_rSceneNode.GetField(EBuildingBlocksIntegerField::GridPackDirection) < 0
+		|| m_rSceneNode.GetField(EBuildingBlocksIntegerField::GridPackDirection) >= EBuildingBlocks_GridPackDirection::COUNT), "EBuildingBlocks_GridPackDirection : Type out of bounds");
 	return static_cast<EBuildingBlocks_GridPackDirection::Enum>(m_rSceneNode.GetField(EBuildingBlocksIntegerField::GridPackDirection));
 }
 

@@ -491,6 +491,8 @@ void SDrawCommand_Batch::ClearDrawCommands()
 
 void SDrawCommand_Batch::Copy(const SDrawCommand_Batch& rOther)
 {
+	ClearDrawCommands();
+
 	m_length = rOther.m_length;
 	m_groupId = rOther.m_groupId;
 	m_drawFullAlways = rOther.m_drawFullAlways;

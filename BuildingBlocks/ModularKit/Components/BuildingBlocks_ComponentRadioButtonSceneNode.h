@@ -77,5 +77,7 @@ public:
 	virtual ~CBuildingBlocks_RadioButtonComponentSceneNode() override = default;
 
 protected:
+	virtual void OnInitializeIntrinsicInputs() override;
+
 	const SBuildingBlocks_ComponentRadioButtonDef* m_rComponentDef = nullptr;
 };

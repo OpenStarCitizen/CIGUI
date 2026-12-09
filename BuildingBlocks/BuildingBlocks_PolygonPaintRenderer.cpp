@@ -84,11 +84,7 @@ void CBuildingBlocks_PolygonPaintRenderer::OnActivate()
 		if (!hasFill)
 		{
 			const bool sortViaPivot = m_rSceneNode->DoesSortViaPivot();
-			if (m_pPreviewScene == nullptr)
-			{
-				cigHandleCodeAssertStaticMessage(
-					"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-			}
+			CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 			const SPaintObjectCreationParams params(
 				name.c_str(),
@@ -113,11 +109,7 @@ void CBuildingBlocks_PolygonPaintRenderer::OnActivate()
 		if (!hasStroke)
 		{
 			const bool sortViaPivot = m_rSceneNode->DoesSortViaPivot();
-			if (m_pPreviewScene == nullptr)
-			{
-				cigHandleCodeAssertStaticMessage(
-					"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-			}
+			CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 			const SPaintObjectCreationParams params(
 				name.c_str(),

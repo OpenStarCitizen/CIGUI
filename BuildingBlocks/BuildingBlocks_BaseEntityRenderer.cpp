@@ -40,8 +40,10 @@
 #include <ICIGUI/ICIGUI.h>
 #include <ICIGUI/IEntityComponentUIEntityService.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 
 static void GetItemPortItemParamsRecursive(SItemPortItemParams& rParentParams, const IItemPort* pPort)
 {
@@ -95,35 +97,20 @@ CBuildingBlocks_BaseEntityRenderer::CBuildingBlocks_BaseEntityRenderer(
 
 CBuildingBlocks_BaseEntityRenderer::~CBuildingBlocks_BaseEntityRenderer()
 {
-	if (m_pPreviewScene != nullptr)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_pPreviewScene == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseEntityRenderer.cpp:83;[BuildingBlocks] %s : Deactivate not called before being destroyed",
-			"CBuildingBlocks_BaseEntityRenderer::~CBuildingBlocks_BaseEntityRenderer");
-	}
+	CRY_ASSERT_MESSAGE(m_pPreviewScene == nullptr, "[BuildingBlocks] %s : Deactivate not called before being destroyed", "CBuildingBlocks_BaseEntityRenderer::~CBuildingBlocks_BaseEntityRenderer");
 
 	gEnv->pCIGUI->GetAssetManager()->RemoveMaterialEntry(m_materialPath.c_str(), this);
 }
 
 void CBuildingBlocks_BaseEntityRenderer::Activate(IBuildingBlocksPreviewScene& rPreviewScene)
 {
-	if (m_pPreviewScene != nullptr)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_pPreviewScene == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseEntityRenderer.cpp:89;[BuildingBlocks] %s : Activate/Deactivate mismatch error",
-			"CBuildingBlocks_BaseEntityRenderer::Activate");
-	}
+	CRY_ASSERT_MESSAGE(m_pPreviewScene == nullptr, "[BuildingBlocks] %s : Activate/Deactivate mismatch error", "CBuildingBlocks_BaseEntityRenderer::Activate");
 	m_pPreviewScene = &rPreviewScene;
 }
 
 void CBuildingBlocks_BaseEntityRenderer::Deactivate()
 {
-	if (m_pPreviewScene == nullptr)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_pPreviewScene != nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseEntityRenderer.cpp:95;[BuildingBlocks] %s : Activate/Deactivate mismatch error",
-			"CBuildingBlocks_BaseEntityRenderer::Deactivate");
-	}
+	CRY_ASSERT_MESSAGE(m_pPreviewScene != nullptr, "[BuildingBlocks] %s : Activate/Deactivate mismatch error", "CBuildingBlocks_BaseEntityRenderer::Deactivate");
 
 	const ERenderLayer renderLayer = (m_pPreviewScene != nullptr)
 		? m_pPreviewScene->GetRenderLayer()
@@ -337,6 +324,148 @@ void CBuildingBlocks_BaseEntityRenderer::Update()
 				}
 			}
 
+			if (m_rSceneNode->IsDirty(0x114uLL) && m_orientatedBounds.min.x <= m_orientatedBounds.max.x)
+			{
+				const bool useCustomPivot = m_rSceneNode->GetField(EBuildingBlocksBooleanField::CustomPivot);
+				const QuatTS_tpl<double> parentOffset = entityPtr->GetOffsetFromParent();
+				const Vec3 sceneSize = m_rSceneNode->GetSize();
+				const Vec3 pivot = m_rSceneNode->GetPivot();
+				const Quat_tpl<float> sceneRotation = m_rSceneNode->GetRotation(ESceneNodeCoordinateSpace::Canvas);
+				const Vec3 sceneScale = m_rSceneNode->GetScale(ESceneNodeCoordinateSpace::Canvas);
+				const bool isUniformScale = (sceneScale.x == sceneScale.y && sceneScale.x == sceneScale.z);
+				const float maxSceneScale = std::max(sceneScale.z, std::max(sceneScale.y, sceneScale.x));
+
+				float contentScale = 1.0f;
+				const EBuildingBlocks_SizeBehavior::Enum widthBehavior = m_rSceneNode->GetWidthBehaviorAsEnum();
+				const EBuildingBlocks_SizeBehavior::Enum heightBehavior = m_rSceneNode->GetHeightBehaviorAsEnum();
+				const EBuildingBlocks_SizeBehavior::Enum depthBehavior = m_rSceneNode->GetDepthBehaviorAsEnum();
+				if (widthBehavior != EBuildingBlocks_SizeBehavior::Auto
+					|| heightBehavior != EBuildingBlocks_SizeBehavior::Auto
+					|| depthBehavior != EBuildingBlocks_SizeBehavior::Auto)
+				{
+					const float sizeManhattan = std::fabs(sceneSize.x) + std::fabs(sceneSize.y) + std::fabs(sceneSize.z);
+					if (sizeManhattan > 0.0003f)
+					{
+						const Vec3 boundsExtent = m_orientatedBounds.GetSize();
+						const float floatEps = std::numeric_limits<float>::epsilon();
+						const float scaleX = (boundsExtent.x > floatEps) ? (sceneSize.x / boundsExtent.x) : 0.0f;
+						const float scaleY = (boundsExtent.y > floatEps) ? (sceneSize.y / boundsExtent.y) : 0.0f;
+						const float scaleZ = (boundsExtent.z > floatEps) ? (sceneSize.z / boundsExtent.z) : 0.0f;
+
+						contentScale = std::numeric_limits<float>::max();
+						if (widthBehavior != EBuildingBlocks_SizeBehavior::Auto)
+						{
+							contentScale = std::min(contentScale, scaleX);
+						}
+						if (heightBehavior != EBuildingBlocks_SizeBehavior::Auto)
+						{
+							contentScale = std::min(contentScale, scaleY);
+						}
+						if (depthBehavior != EBuildingBlocks_SizeBehavior::Auto)
+						{
+							contentScale = std::min(contentScale, scaleZ);
+						}
+
+						const float minScaleLimit = m_rSceneNode->GetField(EBuildingBlocksNumberField::EntityContentScaleLimitMin);
+						if (minScaleLimit > 0.0f)
+						{
+							contentScale = std::max(contentScale, minScaleLimit);
+						}
+
+						const float maxScaleLimit = m_rSceneNode->GetField(EBuildingBlocksNumberField::EntityContentScaleLimitMax);
+						if (maxScaleLimit > 0.0f)
+						{
+							contentScale = std::min(contentScale, maxScaleLimit);
+						}
+					}
+				}
+
+				const Vec3 sceneTranslation = m_rSceneNode->GetTranslation(ESceneNodeCoordinateSpace::Canvas);
+				const Matrix33_tpl<float> rotScaleMat = Matrix33_tpl<float>(sceneRotation) * Matrix33_tpl<float>::CreateScale(sceneScale);
+				const Vec3 scenePivotOffset(
+					-sceneSize.x * pivot.x,
+					-sceneSize.y * pivot.y,
+					-sceneSize.z * pivot.z);
+
+				Vec3_tpl<double> localPos(ZERO);
+				if (useCustomPivot)
+				{
+					localPos = Vec3_tpl<double>(sceneTranslation) - Vec3_tpl<double>(rotScaleMat * scenePivotOffset);
+				}
+				else
+				{
+					const Vec3 boundsSize = m_orientatedBounds.GetSize();
+					const Vec3 unscaledOffset(
+						m_orientatedBounds.min.x + (boundsSize.x - sceneSize.x) * pivot.x,
+						m_orientatedBounds.min.y + (boundsSize.y - sceneSize.y) * pivot.y,
+						m_orientatedBounds.min.z + (boundsSize.z - sceneSize.z) * pivot.z);
+					const Vec3 scaleAdjustOffset(
+						(m_orientatedBounds.min.x + boundsSize.x * pivot.x) * (contentScale - 1.0f),
+						(m_orientatedBounds.min.y + boundsSize.y * pivot.y) * (contentScale - 1.0f),
+						(m_orientatedBounds.min.z + boundsSize.z * pivot.z) * (contentScale - 1.0f));
+					localPos = Vec3_tpl<double>(sceneTranslation)
+						- Vec3_tpl<double>(rotScaleMat * unscaledOffset)
+						- Vec3_tpl<double>(rotScaleMat * scaleAdjustOffset);
+				}
+
+				const double doubleEps = std::numeric_limits<double>::epsilon();
+				const double parentOffsetScale = std::max(doubleEps, parentOffset.s);
+				const Quat_tpl<float> contentOrientation = CalculateContentOrientation();
+				const Quat_tpl<double> localRotation = Quat_tpl<double>(sceneRotation) * Quat_tpl<double>(contentOrientation);
+				const QuatTS_tpl<double> sceneTransform = GetPreviewScene().GetSceneTransform();
+
+				QuatTS_tpl<double> finalTransform = sceneTransform * QuatTS_tpl<double>(
+					localRotation,
+					localPos,
+					static_cast<double>(contentScale) / parentOffsetScale);
+				if (m_isLightGroup)
+				{
+					finalTransform.s = 1.0;
+				}
+				else
+				{
+					finalTransform.s = std::max(doubleEps, static_cast<double>(maxSceneScale) * finalTransform.s);
+				}
+
+				if (const TComponentPtr<IEntityRenderProxy> pRenderProxy = entityPtr->GetComponent<IEntityRenderProxy>())
+				{
+					if (!isUniformScale && maxSceneScale > std::numeric_limits<float>::epsilon())
+					{
+						pRenderProxy->SetSlotScale(0, sceneScale / maxSceneScale);
+					}
+					else
+					{
+						pRenderProxy->SetSlotScale(0, Vec3(1.0f, 1.0f, 1.0f));
+					}
+				}
+
+				if (GetPreviewScene().IsAttachedToParent())
+				{
+					entityPtr->SetOffsetFromParent(finalTransform, ECUSAccessType::CrossGroup);
+					entityPtr->InvalidateTM(static_cast<EntityXFormFlags>(0x02402000), nullptr);
+					m_rEntityService->DoTransformRefresh();
+				}
+				else
+				{
+					entityPtr->UpdateTransform(
+						finalTransform,
+						ZoneSystem::ZONE_SPACE,
+						static_cast<EntityXFormFlags>(0x8000000E),
+						ECUSAccessType::CrossGroup,
+						nullptr);
+				}
+
+				const float alpha = m_rSceneNode->GetAlpha();
+				if (m_opacity != alpha)
+				{
+					m_opacity = alpha;
+					if (const TComponentPtr<IEntityRenderProxy> pRenderProxy = entityPtr->GetComponent<IEntityRenderProxy>())
+					{
+						pRenderProxy->SetOpacity(m_opacity);
+					}
+				}
+			}
+
 			if (m_rSceneNode->IsDirty(0x8000uLL))
 			{
 				if (IBuildingBlocksGrabControlsPolicy* const pGrabPolicy = m_rSceneNode->GetGrabControlsPolicy())
@@ -511,12 +640,7 @@ void CBuildingBlocks_BaseEntityRenderer::OnLoadedMaterialFail()
 
 void CBuildingBlocks_BaseEntityRenderer::CreateWrapper()
 {
-	if (m_pEntityWrapper != nullptr)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_pEntityWrapper == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseEntityRenderer.cpp:606;[BuildingBlocks] %s creating a wrapper where a wrapper already exists",
-			"CBuildingBlocks_BaseEntityRenderer::CreateWrapper");
-	}
+	CRY_ASSERT_MESSAGE(m_pEntityWrapper == nullptr, "[BuildingBlocks] %s creating a wrapper where a wrapper already exists", "CBuildingBlocks_BaseEntityRenderer::CreateWrapper");
 
 	CryStringT<char> cacheKey = OnCalculateCacheKey();
 	if (!cacheKey.empty())
@@ -1143,11 +1267,7 @@ void CBuildingBlocks_BaseEntityRenderer::GetLoadoutParams(
 
 IBuildingBlocksPreviewScene& CBuildingBlocks_BaseEntityRenderer::GetPreviewScene()
 {
-	if (m_pPreviewScene == nullptr)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseEntityRenderer.cpp:1098;[BuildingBlocks] : Accessing scene before assigned");
-	}
+	CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 	return *m_pPreviewScene;
 }
 

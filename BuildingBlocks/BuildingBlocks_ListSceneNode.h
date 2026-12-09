@@ -59,7 +59,8 @@ public:
 	virtual bool CallTrigger(const CBindingsURL& rVariableURL, IEntityPtr userPtr, const char* pParam, int __formal) const override;
 	virtual void DebugGUI_ForEachServiceVariable(const CigFunction<void(const IBindingsVariable*)>& cb, bool includeAncestors, bool includeUnobserved) const override;
 
-	void ResizeIndexedItemMap(uint64 size);
+	void ResizeIndexedItemMap(uint16 newCount);
+	void ClearIndexedItemMap();
 	void SetNamespace(const CBindingsURL& rNamespace);
 
 private:
@@ -74,7 +75,8 @@ struct SBuildingBlocksIndexEnvironment : public SBuildingBlocks_BaseEnvironment
 public:
 	SBuildingBlocksIndexEnvironment(
 		IBuildingBlocksCanvasEnvironment& rParentEnv,
-		const CBindingsURL& rNamespace);
+		const CBindingsURL& rNamespace,
+		int layer = -1);
 	virtual ~SBuildingBlocksIndexEnvironment() override;
 
 	virtual IBindingsVariableService* GetVariableService() const override
@@ -229,6 +231,7 @@ public:
 	CBuildingBlocks_SceneNode* FindElement(uint16 index) const;
 
 protected:
+	virtual uint16 GetInitialElementIndex(uint16 elementIndex) const override;
 	virtual void OnPrepareUpdatePreStyle() override;
 	virtual void OnPreUpdate() override;
 	virtual void OnPostUpdate() override;
@@ -244,11 +247,10 @@ protected:
 	virtual void OnRevived() override;
 	virtual void OnKilled() override;
 
-	virtual void OnAction(const ActionId& action, int activationMode, float value) override;
+	virtual void OnAction(EGameActions::Enum actionId, int activationMode, float value) override;
 
 private:
 	void Populate();
-	uint16 GetInitialElementIndex() const;
 	void StartPopulate();
 	void EndPopulate();
 	void PopulateWithVirtualizationImpl(const IBindingsVariable& variable);

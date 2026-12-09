@@ -518,11 +518,7 @@ void CBuildingBlocks_VariableService::AddServiceVariable(const CBindingsURL& rVa
 		cig::phmap_adapter::node_hash_map<unsigned int, SBindingsServiceVariable, cig::hash<unsigned int>, cig::equal_to<unsigned int>, eastl::allocator>::iterator,
 		bool> result = m_serviceVariables.emplace(rVariableURL.GetID(), rVariable);
 
-	if (!result.second)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"result.second;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_VariableService.cpp:449;already registered");
-	}
+	CRY_ASSERT_MESSAGE(result.second, "already registered");
 
 	const TComponentPtr<const IComponent> targetPtr;
 	result.first->second.Register(m_registryPtr, rVariableURL, targetPtr, 0);
@@ -536,21 +532,9 @@ bool CBuildingBlocks_VariableService::ChangeServiceVariable(const CBindingsURL& 
 		return false;
 	}
 
-	if (it->second.GetTransformFlags() != rNewVariable.GetTransformFlags())
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"it->second.GetTransformFlags() == newVariable.GetTransformFlags();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_VariableService.cpp:463;[BuildingBlocks] %s : Variable at address '%s' type mismatch",
-			"CBuildingBlocks_VariableService::ChangeServiceVariable",
-			rVariableURL.GetDebugName());
-	}
+	CRY_ASSERT_MESSAGE(it->second.GetTransformFlags() == rNewVariable.GetTransformFlags(), "[BuildingBlocks] %s : Variable at address '%s' type mismatch", "CBuildingBlocks_VariableService::ChangeServiceVariable", rVariableURL.GetDebugName());
 
-	if (!it->second.CanModify())
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"it->second.CanModify();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_VariableService.cpp:464;[BuildingBlocks] %s : Variable at address '%s' can not be modified",
-			"CBuildingBlocks_VariableService::ChangeServiceVariable",
-			rVariableURL.GetDebugName());
-	}
+	CRY_ASSERT_MESSAGE(it->second.CanModify(), "[BuildingBlocks] %s : Variable at address '%s' can not be modified", "CBuildingBlocks_VariableService::ChangeServiceVariable", rVariableURL.GetDebugName());
 
 	it->second = rNewVariable;
 	if (IBindingsNode* const pListenerNode = FindServiceListenerNode(&it->second))
@@ -605,13 +589,7 @@ void CBuildingBlocks_VariableService::CreateOrModifyVariable(const CBindingsURL&
 		else
 		{
 			pVariable = &serviceVarIt->second;
-			if (!pVariable->CanModify())
-			{
-				cigHandleCodeAssertDynamicMessageImpl(
-					"serviceVarIt->second.CanModify();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_VariableService.cpp:512;[BuildingBlocks] %s : Variable at address '%s' can not be modified",
-					"CBuildingBlocks_VariableService::CreateOrModifyVariable",
-					rVariableURL.GetDebugName());
-			}
+			CRY_ASSERT_MESSAGE(serviceVarIt->second.CanModify(), "[BuildingBlocks] %s : Variable at address '%s' can not be modified", "CBuildingBlocks_VariableService::CreateOrModifyVariable", rVariableURL.GetDebugName());
 		}
 
 		if (pVariable == nullptr)
@@ -631,13 +609,7 @@ void CBuildingBlocks_VariableService::CreateOrModifyVariable(const CBindingsURL&
 		}
 	}
 
-	if ((pVariable->GetTransformFlags() & eBTF_AsLocalization) == 0)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"(pVariable->GetTransformFlags() & eBTF_AsLocalization) > 0;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_VariableService.cpp:530;[BuildingBlocks] %s : Attempted to modify a non-Static service variable '%s' with a Localization value.",
-			"CBuildingBlocks_VariableService::CreateOrModifyVariable",
-			rVariableURL.GetDebugName());
-	}
+	CRY_ASSERT_MESSAGE((pVariable->GetTransformFlags() & eBTF_AsLocalization) > 0, "[BuildingBlocks] %s : Attempted to modify a non-Static service variable '%s' with a Localization value.", "CBuildingBlocks_VariableService::CreateOrModifyVariable", rVariableURL.GetDebugName());
 
 	if (pVariable->AsLocalization() != rValue)
 	{
@@ -719,9 +691,7 @@ bool CBuildingBlocks_VariableService::CRegistry::InsertVariable(
 {
 	if (rVariableURL.GetID() == static_cast<uint32>(-1))
 	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_VariableService.cpp:602;[Bindings] '%s' - Attempting to register a Variable with an invalid address",
-			"CBuildingBlocks_VariableService::CRegistry::InsertVariable");
+		CRY_ASSERT_MESSAGE(false, "[Bindings] '%s' - Attempting to register a Variable with an invalid address", "CBuildingBlocks_VariableService::CRegistry::InsertVariable");
 		return false;
 	}
 
@@ -744,10 +714,7 @@ bool CBuildingBlocks_VariableService::CRegistry::InsertVariable(
 	}
 	else
 	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_VariableService.cpp:616;[Bindings] '%s' - Attempting to register Variable '%s' and address is already in use",
-			"CBuildingBlocks_VariableService::CRegistry::InsertVariable",
-			rVariableURL.GetDebugName());
+		CRY_ASSERT_MESSAGE(false, "[Bindings] '%s' - Attempting to register Variable '%s' and address is already in use", "CBuildingBlocks_VariableService::CRegistry::InsertVariable", rVariableURL.GetDebugName());
 	}
 
 	return false;
@@ -757,9 +724,7 @@ void CBuildingBlocks_VariableService::CRegistry::RemoveVariable(IBindingsVariabl
 {
 	if (rBindingsVariable.GetURL().GetID() == static_cast<uint32>(-1))
 	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_VariableService.cpp:629;[Bindings] '%s' - Attempting to unregister a Variable with an invalid address",
-			"CBuildingBlocks_VariableService::CRegistry::RemoveVariable");
+		CRY_ASSERT_MESSAGE(false, "[Bindings] '%s' - Attempting to unregister a Variable with an invalid address", "CBuildingBlocks_VariableService::CRegistry::RemoveVariable");
 		return;
 	}
 
@@ -767,10 +732,7 @@ void CBuildingBlocks_VariableService::CRegistry::RemoveVariable(IBindingsVariabl
 	const std::unordered_map<unsigned int, IBindingsVariable*>::const_iterator it = m_variables.find(rBindingsVariable.GetID());
 	if (it == m_variables.end())
 	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_VariableService.cpp:637;[Bindings] : '%s' - '%s' Variable is not registered to this Vendor",
-			"CBuildingBlocks_VariableService::CRegistry::RemoveVariable",
-			rBindingsVariable.GetURL().GetDebugName());
+		CRY_ASSERT_MESSAGE(false, "[Bindings] : '%s' - '%s' Variable is not registered to this Vendor", "CBuildingBlocks_VariableService::CRegistry::RemoveVariable", rBindingsVariable.GetURL().GetDebugName());
 		return;
 	}
 

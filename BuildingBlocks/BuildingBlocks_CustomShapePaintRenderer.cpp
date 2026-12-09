@@ -282,18 +282,41 @@ void SRenderPaintDynamicSVG::LoadFile()
 	}
 
 	const CryStringT<char>& svgPath = m_rShapeNode->GetField(EBuildingBlocksStringField::SvgPath);
-	if (svgPath.empty())
+	if (!svgPath.empty())
 	{
-		return;
+		if (CPaintSVGParser* const pParser = CPaintSVGParser::GetInstance())
+		{
+			if (const SPaintSVGElementDataBase* const pData = pParser->GetSVGData(svgPath.c_str()))
+			{
+				++const_cast<SPaintSVGElementDataBase*>(pData)->m_refCount;
+				OnSVGElementLoaded(pData);
+			}
+			else
+			{
+				SBackgroundJob loadJob;
+				loadJob.eSubSystem = PROFILE_UI;
+				loadJob.sJobName = "LoadSVGData";
+				loadJob.pWaitState = GetBackgroundWorkState();
+				loadJob.ePriority = 1;
+				loadJob.bRunAsBackgroundJob = true;
+				loadJob.pFunctor = [pParser, svgPath, pEntry = static_cast<IPaintSVGEntry*>(this)]() -> void
+				{
+					pParser->LoadData(svgPath.c_str(), pEntry);
+				};
+
+				static SBackgroundJobRefillQueue* s_refillQueue = nullptr;
+				if (s_refillQueue == nullptr)
+				{
+					gEnv->pJobManager->RegisterRefillQueue(&s_refillQueue);
+				}
+				loadJob.pFunctor.pRefillQueue = s_refillQueue;
+				gEnv->pJobManager->SubmitBackgroundWork(loadJob);
+			}
+		}
 	}
 
-	UnloadFile();
-
-	if (CPaintSVGParser* const pParser = CPaintSVGParser::GetInstance())
-	{
-		const SPaintSVGElementDataBase* const pData = pParser->ParseSVGData(svgPath.c_str());
-		OnSVGElementLoaded(pData);
-	}
+	m_rShapeNode->RequestProcessPreparePhase(2);
+	m_rShapeNode->EnableUpdatePhase(Prepare);
 }
 
 void SRenderPaintDynamicSVG::UnloadFile()
@@ -325,11 +348,7 @@ void SRenderPaintDynamicSVG::PrepareUpdate()
 		{
 			const char* const pSvgPath = m_rShapeNode->GetField(EBuildingBlocksStringField::SvgPath).c_str();
 			const char* const pAssetName = m_rShapeNode->Development_GetAssetName();
-			cigHandleDataAssertDynamicMessageImpl(
-				pAssetName,
-				static_cast<EDevTeam>(34),
-				"(m_rShapeNode.GetField(ENumber::StrokeExtent) > -1.f && m_rShapeNode.GetField(ENumber::StrokeExtent) < 1.f && m_pSVGElementDatabase->HasStrokeCommands(m_rShapeNode.GetField(ENumber::SvgPlayhead))) || m_rShapeNode.GetField(ENumber::StrokeExtent) >= 1.f;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CustomShapePaintRenderer.cpp:270;Stroke extents to SVG file '%s' with no stroke commands. This is wasted performance.",
-				pSvgPath);
+			CRY_ASSERT_DATA(pAssetName, static_cast<EDevTeam>(34), false, "Stroke extents to SVG file '%s' with no stroke commands. This is wasted performance.", pSvgPath);
 		}
 	}
 	else if (m_pSVGElementDatabase == nullptr)

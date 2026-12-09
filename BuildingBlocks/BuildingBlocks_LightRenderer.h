@@ -12,7 +12,6 @@
 class CBuildingBlocks_LightSceneNode;
 struct ILightRenderNode;
 struct IZone;
-struct SRenderDebugContext;
 
 class CBuildingBlocks_LightRenderer
 	: public CBuildingBlocks_BaseRenderer
@@ -46,7 +45,6 @@ public:
 	virtual void OnDeactivate() override;
 	virtual void PrepareUpdate() override;
 	virtual void Update() override;
-	virtual void RenderDebugHelpers(const SRenderDebugContext& rContext) const override;
 
 protected:
 	virtual bool KeepCPUVersion() const override
@@ -64,9 +62,10 @@ private:
 	void UpdateTransform();
 	void UpdateImagePath();
 	void UpdateLightParams();
-	Vec3 GetCalculatedScale() const;
+	float GetCalculatedScale() const;
+	void RenderDebugHelpers() const;
 
-	CBuildingBlocks_LightSceneNode* m_rSceneNode;
+	const CBuildingBlocks_LightSceneNode* m_rSceneNode;
 	CIGCriticalSection m_lock;
 	_smart_ptr<ITexture> m_imageTexturePtr;
 	IEntityComponentUIEntityService* m_rEntityService;

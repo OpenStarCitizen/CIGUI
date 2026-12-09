@@ -22,18 +22,10 @@ public:
 	{
 		CBuildingBlocks_LightSceneNode::StaticInitialize();
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_LightSceneNode.cpp:52;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_LightSceneNode.cpp:53;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 
@@ -131,18 +123,18 @@ void SBuildingBlocks_LookAtTransformerDef::Apply(CBuildingBlocks_SceneNode& rSce
 	const Vec3 direction = (targetPos - currentPos).GetNormalizedSafe(Vec3(0.0f, 1.0f, 0.0f));
 	const Quat lookAtRot = Quat::CreateRotationVDir(direction, 0.0f);
 	const Ang3 euler(lookAtRot);
-	rSceneNode.UpdateNumberField(EBuildingBlocksNumberField::OrientationX, RAD2DEG(euler.x));
-	rSceneNode.UpdateNumberField(EBuildingBlocksNumberField::OrientationY, RAD2DEG(euler.y));
-	rSceneNode.UpdateNumberField(EBuildingBlocksNumberField::OrientationZ, RAD2DEG(euler.z));
+	rSceneNode.SetField(EBuildingBlocksNumberField::OrientationX, RAD2DEG(euler.x), static_cast<EFieldModifyReason::Enum>(1));
+	rSceneNode.SetField(EBuildingBlocksNumberField::OrientationY, RAD2DEG(euler.y), static_cast<EFieldModifyReason::Enum>(1));
+	rSceneNode.SetField(EBuildingBlocksNumberField::OrientationZ, RAD2DEG(euler.z), static_cast<EFieldModifyReason::Enum>(1));
 }
 
 void SBuildingBlocks_OrbitTransformerDef::Apply(CBuildingBlocks_SceneNode& rSceneNode) const
 {
 	const Vec3 forward = rSceneNode.GetRotation(eST_Local).GetColumn1();
 	const Vec3 orbitPos = -forward * m_distance;
-	rSceneNode.UpdateNumberField(EBuildingBlocksNumberField::PosX, orbitPos.x);
-	rSceneNode.UpdateNumberField(EBuildingBlocksNumberField::PosY, orbitPos.y);
-	rSceneNode.UpdateNumberField(EBuildingBlocksNumberField::PosZ, orbitPos.z);
+	rSceneNode.SetField(EBuildingBlocksNumberField::PosX, orbitPos.x, static_cast<EFieldModifyReason::Enum>(1));
+	rSceneNode.SetField(EBuildingBlocksNumberField::PosY, orbitPos.y, static_cast<EFieldModifyReason::Enum>(1));
+	rSceneNode.SetField(EBuildingBlocksNumberField::PosZ, orbitPos.z, static_cast<EFieldModifyReason::Enum>(1));
 }
 
 CBuildingBlocks_SceneNode* SBuildingBlocks_LightDef::CreateSceneNode(

@@ -1,6 +1,8 @@
 #include "StdAfx.h"
 #include "PaintSVGParser.h"
 
+#include "BuildingBlocks/BuildingBlocks_CustomShapePaintRenderer.h"
+
 #include <CryCore/Crc32.h>
 #include <CryGame/BuildingBlocks/PaintDrawCommands.h>
 #include <CrySystem/XML/IXml.h>
@@ -582,6 +584,16 @@ const SPaintSVGElementDataBase* CPaintSVGParser::GetSVGData(const char* filename
 	return nullptr;
 }
 
+void CPaintSVGParser::LoadData(const char* filename, IPaintSVGEntry* pEntry)
+{
+	const SPaintSVGElementDataBase* const pData = ParseSVGData(filename);
+	if (pData != nullptr && pEntry != nullptr)
+	{
+		++const_cast<SPaintSVGElementDataBase*>(pData)->m_refCount;
+		pEntry->OnSVGElementLoaded(pData);
+	}
+}
+
 void CPaintSVGParser::ParseCommandFrame(const XmlNodeRef& root, TTempPaintBatchCommands& commandFrames, bool parseEmpty)
 {
 	SPaintSVGCommandBatch* pBatch = new SPaintSVGCommandBatch();
@@ -901,31 +913,12 @@ void CPaintSVGParser::DrawRect(const XmlNodeRef& nodeData, TTempPaintDrawCommand
 	const float x = xStr.empty() ? 0.0f : static_cast<float>(strtod(xStr.c_str(), nullptr));
 	const float y = yStr.empty() ? 0.0f : static_cast<float>(strtod(yStr.c_str(), nullptr));
 
-	float rx = rxAttr.empty() ? 0.0f : static_cast<float>(strtod(rxAttr.c_str(), nullptr));
-	float ry = ryAttr.empty() ? 0.0f : static_cast<float>(strtod(ryAttr.c_str(), nullptr));
-	if (rxAttr.empty() && !ryAttr.empty())
-	{
-		rx = ry;
-	}
-	else if (ryAttr.empty() && !rxAttr.empty())
-	{
-		ry = rx;
-	}
+	const float rx = rxAttr.empty() ? 0.0f : static_cast<float>(strtod(rxAttr.c_str(), nullptr));
+	const float ry = ryAttr.empty() ? 0.0f : static_cast<float>(strtod(ryAttr.c_str(), nullptr));
 
 	const size_t initialCount = commandInput.size();
-	if (rx > 0.0f || ry > 0.0f)
+	if (!rxAttr.empty() || !ryAttr.empty())
 	{
-		const float halfW = width * 0.5f;
-		const float halfH = height * 0.5f;
-		if (rx > halfW)
-		{
-			rx = halfW;
-		}
-		if (ry > halfH)
-		{
-			ry = halfH;
-		}
-
 		const float kappa = 0.551915f;
 		const float kx = rx * kappa;
 		const float ky = ry * kappa;

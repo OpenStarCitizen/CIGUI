@@ -25,21 +25,10 @@ public:
 	{
 		CBuildingBlocks_CloneSceneNode::StaticInitialize();
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:"
-				"974;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:975"
-				";Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct "
-				"in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 
@@ -137,10 +126,7 @@ CBuildingBlocks_CloneSceneNode::CBuildingBlocks_CloneSceneNode(
 	, m_localInstantiated(rDef.m_instantiated)
 	, m_localURLPrefix(rDef.m_urlPostfix.c_str())
 {
-	if (m_localInstantiated)
-	{
-		RequestProcessPreparePhase(0x100u);
-	}
+	RequestProcessPreparePhase(0x100u);
 }
 
 void CBuildingBlocks_CloneSceneNode::OnPrepareUpdatePreStyle()
@@ -158,7 +144,12 @@ void CBuildingBlocks_CloneSceneNode::OnPrepareUpdatePreStyle()
 
 void CBuildingBlocks_CloneSceneNode::OnSetNamespace(const CBindingsURL& rNamespaceURL)
 {
-	InstantiateClone();
+	const CryStringT<char>& rUrlPostfix = GetField(EBuildingBlocksStringField::URLPostfix);
+	const CBindingsURL clonedUrl(rNamespaceURL, rUrlPostfix.c_str());
+	for (CBuildingBlocks_SceneNode* pChild = m_childNode; pChild != nullptr; pChild = pChild->m_siblingNode)
+	{
+		pChild->ChangeNamespace(pChild == m_pClonedNode ? clonedUrl : rNamespaceURL);
+	}
 }
 
 void CBuildingBlocks_CloneSceneNode::OnVariableUpdatedImpl(
@@ -186,7 +177,10 @@ void CBuildingBlocks_CloneSceneNode::OnPreCullChildrenNodes()
 
 void CBuildingBlocks_CloneSceneNode::OnUncullChildrenNodes()
 {
-	InstantiateClone();
+	if (m_pClonedNode == nullptr)
+	{
+		RequestProcessPreparePhase(0x100u);
+	}
 }
 
 void CBuildingBlocks_CloneSceneNode::InstantiateClone()

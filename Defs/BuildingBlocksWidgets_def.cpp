@@ -364,8 +364,7 @@ Color_tpl<uint8> SBuildingBlocks_ColorStyleDef::AsSolidColor(const IBuildingBloc
 {
 	if (depth >= 4u)
 	{
-		cigHandleCodeAssertStaticMessage(
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksWidgets_def.cpp:387;[BuildingBlocks] : AsSolidColor() : Infinite recursion detected for color reference or style type! Ensure color is not a cyclic reference.");
+		CRY_ASSERT_MESSAGE(false, "[BuildingBlocks] : AsSolidColor() : Infinite recursion detected for color reference or style type! Ensure color is not a cyclic reference.");
 		return Color_tpl<uint8>(255, 255, 255, static_cast<uint8>(m_alpha * 255.0f));
 	}
 
@@ -374,8 +373,7 @@ Color_tpl<uint8> SBuildingBlocks_ColorStyleDef::AsSolidColor(const IBuildingBloc
 	{
 		if (m_colorStyle < 0)
 		{
-			cigHandleCodeAssertStaticMessage(
-				"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksWidgets_def.cpp:381;[BuildingBlocks] : AsSolidColor() : Color style not found, check data/inclusions.");
+			CRY_ASSERT_MESSAGE(false, "[BuildingBlocks] : AsSolidColor() : Color style not found, check data/inclusions.");
 			return Color_tpl<uint8>(255, 255, 255, static_cast<uint8>(m_alpha * 255.0f));
 		}
 
@@ -394,8 +392,7 @@ Color_tpl<uint8> SBuildingBlocks_ColorRecordReferenceDef::AsSolidColor(const IBu
 {
 	if (depth >= 4u)
 	{
-		cigHandleCodeAssertStaticMessage(
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksWidgets_def.cpp:413;[BuildingBlocks] : AsSolidColor() : Infinite recursion detected for color reference or style type! Ensure color is not a cyclic reference.");
+		CRY_ASSERT_MESSAGE(false, "[BuildingBlocks] : AsSolidColor() : Infinite recursion detected for color reference or style type! Ensure color is not a cyclic reference.");
 		return Color_tpl<uint8>(255, 255, 255, static_cast<uint8>(m_alpha * 255.0f));
 	}
 
@@ -840,11 +837,7 @@ CBuildingBlocks_SceneNode* SBuildingBlocks_WidgetBaseDef::Instantiate(
 	if (!m_exportNode)
 	{
 		const char* pName = pParentNode != nullptr ? pParentNode->GetName() : "<unknown>";
-		cigHandleDataAssertDynamicMessageImpl(
-			pName,
-			EDevTeam::UI,
-			"m_exportNode;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksWidgets_def.cpp:901;[BuildingBlocks] %s : Attempting to Instantiate an node which isn't exported",
-			"SBuildingBlocks_WidgetBaseDef::Instantiate");
+		CRY_ASSERT_DATA(pName, EDevTeam::UI, false, "[BuildingBlocks] %s : Attempting to Instantiate an node which isn't exported", "SBuildingBlocks_WidgetBaseDef::Instantiate");
 	}
 
 	std::vector<CBuildingBlocks_SceneNode*, TempAllocator<CBuildingBlocks_SceneNode*>> widgetStorage;
@@ -881,11 +874,7 @@ CBuildingBlocks_SceneNode* SBuildingBlocks_WidgetBaseDef::BeginInstantiate(
 	if (!m_exportNode)
 	{
 		const char* pName = pParentNode != nullptr ? pParentNode->GetName() : "<unknown>";
-		cigHandleDataAssertDynamicMessageImpl(
-			pName,
-			EDevTeam::UI,
-			"m_exportNode;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksWidgets_def.cpp:929;[BuildingBlocks] %s : Attempting to Instantiate an node which isn't exported",
-			"SBuildingBlocks_WidgetBaseDef::BeginInstantiate");
+		CRY_ASSERT_DATA(pName, EDevTeam::UI, false, "[BuildingBlocks] %s : Attempting to Instantiate an node which isn't exported", "SBuildingBlocks_WidgetBaseDef::BeginInstantiate");
 	}
 
 	CBuildingBlocks_SceneNode* pRootNode = CreateSceneNode(rEnvironment, rNamespaceURL);
@@ -1059,14 +1048,7 @@ IBuildingBlocksRenderer* SBuildingBlocks_WidgetDisplayBaseDef::CreatePaintRender
 
 void SBuildingBlocks_ShapeQuad::RestrictCursor(Vec2_tpl<float>& rOUT_localCursorPos, const char* pCalleeName) const
 {
-	if (!(m_width > FLT_EPSILON && m_height > FLT_EPSILON))
-	{
-		cigHandleDataAssertDynamicMessageImpl(
-			pCalleeName,
-			EDevTeam::UI,
-			"m_width > 1.192092896e-07F && m_height > 1.192092896e-07F;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksWidgets_def.cpp:1104;[BuildingBlocks] %s : Zero Size interaction bounds!",
-			"SBuildingBlocks_ShapeQuad::RestrictCursor");
-	}
+	CRY_ASSERT_DATA(pCalleeName, EDevTeam::UI, m_width > 1.192092896e-07F && m_height > 1.192092896e-07F, "[BuildingBlocks] %s : Zero Size interaction bounds!", "SBuildingBlocks_ShapeQuad::RestrictCursor");
 
 	const float minX = std::max(0.0f, m_center.x - 0.5f * m_width);
 	const float maxX = std::min(1.0f, m_center.x + 0.5f * m_width);
@@ -1079,14 +1061,7 @@ void SBuildingBlocks_ShapeQuad::RestrictCursor(Vec2_tpl<float>& rOUT_localCursor
 
 bool SBuildingBlocks_ShapeQuad::CursorInBounds(const Vec2_tpl<float>& rLocalCursorPos, const char* pCalleeName) const
 {
-	if (!(m_width > FLT_EPSILON && m_height > FLT_EPSILON))
-	{
-		cigHandleDataAssertDynamicMessageImpl(
-			pCalleeName,
-			EDevTeam::UI,
-			"m_width > 1.192092896e-07F && m_height > 1.192092896e-07F;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksWidgets_def.cpp:1112;[BuildingBlocks] %s : Zero Size interaction bounds!",
-			"SBuildingBlocks_ShapeQuad::CursorInBounds");
-	}
+	CRY_ASSERT_DATA(pCalleeName, EDevTeam::UI, m_width > 1.192092896e-07F && m_height > 1.192092896e-07F, "[BuildingBlocks] %s : Zero Size interaction bounds!", "SBuildingBlocks_ShapeQuad::CursorInBounds");
 
 	const float minX = std::max(0.0f, m_center.x - 0.5f * m_width);
 	const float maxX = std::min(1.0f, m_center.x + 0.5f * m_width);
@@ -1115,22 +1090,8 @@ void SBuildingBlocks_ShapeQuad::Draw(IFlashVariableObject& rVarObject, const Vec
 
 void SBuildingBlocks_ShapeCircle::RestrictCursor(Vec2_tpl<float>& rOUT_localCursorPos, const char* pCalleeName) const
 {
-	if (!(m_outerRadius > FLT_EPSILON))
-	{
-		cigHandleDataAssertDynamicMessageImpl(
-			pCalleeName,
-			EDevTeam::UI,
-			"m_outerRadius > 1.192092896e-07F;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksWidgets_def.cpp:1133;[BuildingBlocks] %s : Zero Size interaction bounds!",
-			"SBuildingBlocks_ShapeCircle::RestrictCursor");
-	}
-	if (!(m_outerRadius > m_innerRadius))
-	{
-		cigHandleDataAssertDynamicMessageImpl(
-			pCalleeName,
-			EDevTeam::UI,
-			"m_outerRadius > m_innerRadius;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksWidgets_def.cpp:1134;[BuildingBlocks] %s : Inner Radius should be smaller than Outer Radius!",
-			"SBuildingBlocks_ShapeCircle::RestrictCursor");
-	}
+	CRY_ASSERT_DATA(pCalleeName, EDevTeam::UI, m_outerRadius > 1.192092896e-07F, "[BuildingBlocks] %s : Zero Size interaction bounds!", "SBuildingBlocks_ShapeCircle::RestrictCursor");
+	CRY_ASSERT_DATA(pCalleeName, EDevTeam::UI, m_outerRadius > m_innerRadius, "[BuildingBlocks] %s : Inner Radius should be smaller than Outer Radius!", "SBuildingBlocks_ShapeCircle::RestrictCursor");
 
 	const float deltaX = rOUT_localCursorPos.x - m_center.x;
 	const float deltaY = rOUT_localCursorPos.y - m_center.y;
@@ -1163,22 +1124,8 @@ void SBuildingBlocks_ShapeCircle::RestrictCursor(Vec2_tpl<float>& rOUT_localCurs
 
 bool SBuildingBlocks_ShapeCircle::CursorInBounds(const Vec2_tpl<float>& rLocalCursorPos, const char* pCalleeName) const
 {
-	if (!(m_outerRadius > FLT_EPSILON))
-	{
-		cigHandleDataAssertDynamicMessageImpl(
-			pCalleeName,
-			EDevTeam::UI,
-			"m_outerRadius > 1.192092896e-07F;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksWidgets_def.cpp:1149;[BuildingBlocks] %s : Zero Size interaction bounds!",
-			"SBuildingBlocks_ShapeCircle::CursorInBounds");
-	}
-	if (!(m_outerRadius > m_innerRadius))
-	{
-		cigHandleDataAssertDynamicMessageImpl(
-			pCalleeName,
-			EDevTeam::UI,
-			"m_outerRadius > m_innerRadius;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksWidgets_def.cpp:1150;[BuildingBlocks] %s : Inner Radius should be smaller than Outer Radius!",
-			"SBuildingBlocks_ShapeCircle::CursorInBounds");
-	}
+	CRY_ASSERT_DATA(pCalleeName, EDevTeam::UI, m_outerRadius > 1.192092896e-07F, "[BuildingBlocks] %s : Zero Size interaction bounds!", "SBuildingBlocks_ShapeCircle::CursorInBounds");
+	CRY_ASSERT_DATA(pCalleeName, EDevTeam::UI, m_outerRadius > m_innerRadius, "[BuildingBlocks] %s : Inner Radius should be smaller than Outer Radius!", "SBuildingBlocks_ShapeCircle::CursorInBounds");
 
 	const float deltaX = rLocalCursorPos.x - m_center.x;
 	const float deltaY = rLocalCursorPos.y - m_center.y;

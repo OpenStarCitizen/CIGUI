@@ -147,12 +147,7 @@ struct SGeomFont_ConfigDef : public IDataCoreStructure
 
 	static const SGeomFont_ConfigDef* GetDefaultRecord()
 	{
-		if (IDataCore* const pDC = gEnv->pSystem->GetIDataCore())
-		{
-			const DataCoreRecordRef<SGeomFont_ConfigDef> recordRef = pDC->GetRecordByName<SGeomFont_ConfigDef>("GeomFont_Config.Orbitron");
-			return recordRef.GetRootStruct();
-		}
-		return nullptr;
+		return gEnv->pSystem->GetIDataCore()->GetRecord<SGeomFont_ConfigDef>("Orbitron");
 	}
 
 	const char* GetStatObjName(wchar_t uChar) const

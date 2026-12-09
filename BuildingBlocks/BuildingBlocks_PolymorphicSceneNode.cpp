@@ -13,18 +13,10 @@ class BuildingBlocks_PolymorphicSceneNode_AutoRegister : public IDataCoreStructu
 public:
 	virtual void Register() override
 	{
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:974;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:975;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 		static SRecordCreator<SBuildingBlocks_IntegerWidgetPairDef> pairCreator;
@@ -43,17 +35,9 @@ public:
 			false,
 			sizeof(SBuildingBlocks_IntegerWidgetPairDef));
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:974;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:975;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		static SRecordCreator<SBuildingBlocks_WidgetPolymorphicDef> widgetCreator;
 		static SDataCoreFieldDesc widgetDefs[] =
@@ -121,11 +105,7 @@ void CBuildingBlocks_PolymorphicSceneNode::OnVariableUpdatedImpl(
 		{
 			if (rPairDef.m_second.Get() != nullptr && !m_bInstantiatingTarget)
 			{
-				if (m_pClonedTargetNode != nullptr)
-				{
-					cigHandleCodeAssertStaticMessage(
-						"m_pClonedTargetNode == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_PolymorphicSceneNode.cpp:88;");
-				}
+				CRY_ASSERT(m_pClonedTargetNode == nullptr);
 				m_bInstantiatingTarget = true;
 				m_pClonedTargetNode = m_pEnvironment->CreateNode(rPairDef.m_second.Get(), this, m_namespaceURL, true);
 				m_bInstantiatingTarget = false;

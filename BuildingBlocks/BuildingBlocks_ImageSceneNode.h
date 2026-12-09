@@ -209,7 +209,6 @@ public:
 
 protected:
 	virtual void OnSizeChange(const Vec3& rPreviousSize) override;
-	virtual void OnPostInitialize() override;
 	virtual void OnPreUpdate() override;
 	virtual void OnCursorMove(const Vec3& rPos, IEntityPtr userPtr) override;
 	virtual void OnButtonDown(int buttonId, const Vec3& rPos, IEntityPtr userPtr) override;
@@ -248,7 +247,7 @@ private:
 
 	void Activate(bool activate);
 	void UpdateColor();
-	Color_tpl<float> GetColorUnderCursor(const Vec2& rPos) const;
+	ColorB GetColorUnderCursor(const Vec2& rPos) const;
 	Vec2 GetCursorPosFromColor(const ColorB& rTargetColor) const;
 
 	const SBuildingBlocks_WidgetImageDef* m_rImageDef = nullptr;

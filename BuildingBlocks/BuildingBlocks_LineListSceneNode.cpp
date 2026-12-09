@@ -26,18 +26,10 @@ public:
 	{
 		CBuildingBlocks_LineListSceneNode::StaticInitialize();
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_LineListSceneNode.cpp:54;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_LineListSceneNode.cpp:55;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 		static SRecordCreator<SBuildingBlocks_WidgetLineListDef> creator;
@@ -155,15 +147,20 @@ void CBuildingBlocks_LineListSceneNode::OnPostInitialize()
 	}
 }
 
+void CBuildingBlocks_LineListSceneNode::OnSizeChange(const Vec3& rPreviousSize)
+{
+	CBuildingBlocks_SceneNode::OnSizeChange(rPreviousSize);
+	SetDirty(0x80uLL);
+}
+
 void CBuildingBlocks_LineListSceneNode::OnVariableUpdatedImpl(
 	const IBindingsVariable& rVariable,
 	const CBindingsURL& rStaticURL)
 {
-	CBuildingBlocks_SceneNode::OnVariableUpdatedImpl(rVariable, rStaticURL);
-
 	if (rStaticURL == m_containerURL)
 	{
-		RebuildElementListeners(rVariable.GetArraySize());
+		const size_t elementCount = rVariable.IsDefined() ? static_cast<size_t>(rVariable.AsInteger()) : 0uLL;
+		RebuildElementListeners(elementCount);
 		SetDirty(0x80uLL);
 		return;
 	}
@@ -199,91 +196,87 @@ void CBuildingBlocks_LineListSceneNode::RebuildElementListeners(size_t elementCo
 		return;
 	}
 
-	for (const std::pair<const CBindingsURL, SBuildingBlocks_LineListIndex>& entry : m_dataRef)
+	m_prevElementCount = static_cast<uint16>(m_data.size());
+
+	SBuildingBlocks_LineListElement defaultElement;
+	defaultElement.m_pos = Vec2(NAN, NAN);
+	m_data.resize(elementCount, defaultElement);
+
+	CryStackStringT<char, 512> indexStr;
+	if (elementCount <= m_prevElementCount)
 	{
-		pVariableService->RemoveListener(this, entry.first);
+		for (size_t i = elementCount; i < m_prevElementCount; ++i)
+		{
+			indexStr.Format("[%04llu]", static_cast<uint64>(i));
+			const CBindingsURL elementURL(m_containerURL, indexStr.c_str());
+
+			const CBindingsURL posXURL(elementURL, m_rLineListDef->m_urlPosX.c_str());
+			m_dataRef.erase(posXURL);
+			pVariableService->RemoveVariableListener(posXURL, this, true);
+
+			const CBindingsURL posYURL(elementURL, m_rLineListDef->m_urlPosY.c_str());
+			m_dataRef.erase(posYURL);
+			pVariableService->RemoveVariableListener(posYURL, this, true);
+
+			if (!m_rLineListDef->m_urlCurveX.empty())
+			{
+				const CBindingsURL curveXURL(elementURL, m_rLineListDef->m_urlCurveX.c_str());
+				m_dataRef.erase(curveXURL);
+				pVariableService->RemoveVariableListener(curveXURL, this, true);
+			}
+
+			if (!m_rLineListDef->m_urlCurveY.empty())
+			{
+				const CBindingsURL curveYURL(elementURL, m_rLineListDef->m_urlCurveY.c_str());
+				m_dataRef.erase(curveYURL);
+				pVariableService->RemoveVariableListener(curveYURL, this, true);
+			}
+		}
+		m_prevElementCount = static_cast<uint16>(elementCount);
+		return;
 	}
-	m_dataRef.clear();
 
-	m_data.resize(elementCount);
-	m_prevElementCount = static_cast<uint16>(elementCount);
-
-	const char* const baseContainerStr = m_rLineListDef->m_urlContainer.c_str();
-	for (size_t i = 0; i < elementCount; ++i)
+	while (m_prevElementCount < elementCount)
 	{
-		const uint16 idx = static_cast<uint16>(i);
+		const uint16 idx = m_prevElementCount;
+		indexStr.Format("[%04llu]", static_cast<uint64>(idx));
+		const CBindingsURL elementURL(m_containerURL, indexStr.c_str());
 
-		if (!m_rLineListDef->m_urlPosX.empty())
-		{
-			CryStackStringT<char, 256> elemUrlStr;
-			elemUrlStr.Format("%s[%zu].%s", baseContainerStr, i, m_rLineListDef->m_urlPosX.c_str());
-			CBindingsURL staticUrl;
-			if (AddAsListener(elemUrlStr.c_str(), staticUrl, pVariableService))
-			{
-				SBuildingBlocks_LineListIndex info;
-				info.m_index = idx;
-				info.m_type = EBuildingBlocks_LineListELementType::XPOS;
-				m_dataRef[staticUrl] = info;
-				if (const IBindingsVariable* const pVar = pVariableService->GetVariable(staticUrl))
-				{
-					UpdateElementDataFromVariable(idx, EBuildingBlocks_LineListELementType::XPOS, *pVar);
-				}
-			}
-		}
+		const CBindingsURL posXURL(elementURL, m_rLineListDef->m_urlPosX.c_str());
+		SBuildingBlocks_LineListIndex posXInfo;
+		posXInfo.m_index = idx;
+		posXInfo.m_type = EBuildingBlocks_LineListELementType::XPOS;
+		m_dataRef[posXURL] = posXInfo;
+		pVariableService->AddVariableListener(posXURL, this);
 
-		if (!m_rLineListDef->m_urlPosY.empty())
-		{
-			CryStackStringT<char, 256> elemUrlStr;
-			elemUrlStr.Format("%s[%zu].%s", baseContainerStr, i, m_rLineListDef->m_urlPosY.c_str());
-			CBindingsURL staticUrl;
-			if (AddAsListener(elemUrlStr.c_str(), staticUrl, pVariableService))
-			{
-				SBuildingBlocks_LineListIndex info;
-				info.m_index = idx;
-				info.m_type = EBuildingBlocks_LineListELementType::YPOS;
-				m_dataRef[staticUrl] = info;
-				if (const IBindingsVariable* const pVar = pVariableService->GetVariable(staticUrl))
-				{
-					UpdateElementDataFromVariable(idx, EBuildingBlocks_LineListELementType::YPOS, *pVar);
-				}
-			}
-		}
+		const CBindingsURL posYURL(elementURL, m_rLineListDef->m_urlPosY.c_str());
+		SBuildingBlocks_LineListIndex posYInfo;
+		posYInfo.m_index = idx;
+		posYInfo.m_type = EBuildingBlocks_LineListELementType::YPOS;
+		m_dataRef[posYURL] = posYInfo;
+		pVariableService->AddVariableListener(posYURL, this);
 
 		if (!m_rLineListDef->m_urlCurveX.empty())
 		{
-			CryStackStringT<char, 256> elemUrlStr;
-			elemUrlStr.Format("%s[%zu].%s", baseContainerStr, i, m_rLineListDef->m_urlCurveX.c_str());
-			CBindingsURL staticUrl;
-			if (AddAsListener(elemUrlStr.c_str(), staticUrl, pVariableService))
-			{
-				SBuildingBlocks_LineListIndex info;
-				info.m_index = idx;
-				info.m_type = EBuildingBlocks_LineListELementType::XCURVE;
-				m_dataRef[staticUrl] = info;
-				if (const IBindingsVariable* const pVar = pVariableService->GetVariable(staticUrl))
-				{
-					UpdateElementDataFromVariable(idx, EBuildingBlocks_LineListELementType::XCURVE, *pVar);
-				}
-			}
+			const CBindingsURL curveXURL(elementURL, m_rLineListDef->m_urlCurveX.c_str());
+			SBuildingBlocks_LineListIndex curveXInfo;
+			curveXInfo.m_index = idx;
+			curveXInfo.m_type = EBuildingBlocks_LineListELementType::XCURVE;
+			m_dataRef[curveXURL] = curveXInfo;
+			pVariableService->AddVariableListener(curveXURL, this);
 		}
 
 		if (!m_rLineListDef->m_urlCurveY.empty())
 		{
-			CryStackStringT<char, 256> elemUrlStr;
-			elemUrlStr.Format("%s[%zu].%s", baseContainerStr, i, m_rLineListDef->m_urlCurveY.c_str());
-			CBindingsURL staticUrl;
-			if (AddAsListener(elemUrlStr.c_str(), staticUrl, pVariableService))
-			{
-				SBuildingBlocks_LineListIndex info;
-				info.m_index = idx;
-				info.m_type = EBuildingBlocks_LineListELementType::YCURVE;
-				m_dataRef[staticUrl] = info;
-				if (const IBindingsVariable* const pVar = pVariableService->GetVariable(staticUrl))
-				{
-					UpdateElementDataFromVariable(idx, EBuildingBlocks_LineListELementType::YCURVE, *pVar);
-				}
-			}
+			const CBindingsURL curveYURL(elementURL, m_rLineListDef->m_urlCurveY.c_str());
+			SBuildingBlocks_LineListIndex curveYInfo;
+			curveYInfo.m_index = idx;
+			curveYInfo.m_type = EBuildingBlocks_LineListELementType::YCURVE;
+			m_dataRef[curveYURL] = curveYInfo;
+			pVariableService->AddVariableListener(curveYURL, this);
 		}
+
+		++m_prevElementCount;
 	}
 }
 
@@ -292,43 +285,30 @@ void CBuildingBlocks_LineListSceneNode::UpdateElementDataFromVariable(
 	EBuildingBlocks_LineListELementType::Enum type,
 	const IBindingsVariable& rVariable)
 {
-	if (index >= m_data.size())
-	{
-		return;
-	}
-
-	float value = 0.0f;
-	if (!rVariable.TryGetValue(value))
-	{
-		int intValue = 0;
-		if (rVariable.TryGetValue(intValue))
-		{
-			value = static_cast<float>(intValue);
-		}
-	}
+	CRY_ASSERT(index < m_data.size());
 
 	SBuildingBlocks_LineListElement& rElem = m_data[index];
 	switch (type)
 	{
 	case EBuildingBlocks_LineListELementType::XPOS:
-		rElem.m_pos.x = value;
+		rElem.m_pos.x = static_cast<float>(rVariable.AsNumber());
 		break;
 	case EBuildingBlocks_LineListELementType::YPOS:
-		rElem.m_pos.y = value;
+		rElem.m_pos.y = static_cast<float>(rVariable.AsNumber());
 		break;
 	case EBuildingBlocks_LineListELementType::XCURVE:
 		if (!rElem.m_curve.has_value())
 		{
 			rElem.m_curve = Vec2_tpl<float>(0.0f, 0.0f);
 		}
-		rElem.m_curve->x = value;
+		rElem.m_curve->x = static_cast<float>(rVariable.AsNumber());
 		break;
 	case EBuildingBlocks_LineListELementType::YCURVE:
 		if (!rElem.m_curve.has_value())
 		{
 			rElem.m_curve = Vec2_tpl<float>(0.0f, 0.0f);
 		}
-		rElem.m_curve->y = value;
+		rElem.m_curve->y = static_cast<float>(rVariable.AsNumber());
 		break;
 	default:
 		break;

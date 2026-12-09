@@ -316,11 +316,7 @@ void CBuildingBlocks_WindowRenderer::Unregister()
 
 void CBuildingBlocks_WindowRenderer::OnActivate()
 {
-	if (m_pPreviewScene == nullptr)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-	}
+	CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 	const CryStringT<char>& rMaterialPath = m_rSceneNode->GetField(EBuildingBlocksStringField::PrimitiveMaterialPath);
 	const char* const szMaterialName = rMaterialPath.empty()
@@ -504,11 +500,7 @@ void CBuildingBlocks_WindowRenderer::Update()
 				m_rSceneNode->GetRotation(ESceneNodeCoordinateSpace::Local),
 				m_rSceneNode->GetTranslation(ESceneNodeCoordinateSpace::Local));
 
-			if (m_pPreviewScene == nullptr)
-			{
-				cigHandleCodeAssertStaticMessage(
-					"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-			}
+			CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 			const Matrix34_tpl<float> matPreview(m_pPreviewScene->GetSceneTransform());
 			Matrix34_tpl<float> matScene = matPreview * matNode;

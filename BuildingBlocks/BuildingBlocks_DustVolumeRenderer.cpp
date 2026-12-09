@@ -31,11 +31,7 @@ CBuildingBlocks_DustVolumeRenderer::CBuildingBlocks_DustVolumeRenderer(
 void CBuildingBlocks_DustVolumeRenderer::OnActivate()
 {
 	const bool sortViaPivot = m_rSceneNode->DoesSortViaPivot();
-	if (m_pPreviewScene == nullptr)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-	}
+	CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 	const CryStringT<char>& materialPath = m_rSceneNode->GetField(EBuildingBlocksStringField::PrimitiveMaterialPath);
 	const char* const resolvedMaterial = materialPath.empty()
@@ -177,11 +173,7 @@ void CBuildingBlocks_DustVolumeRenderer::OnUpdate()
 	if ((dirtyFlags & 0x54uLL) != 0)
 	{
 		const float particleDiameter = m_rSceneNode->GetField(EBuildingBlocksNumberField::DustParticleDiameter);
-		if (m_pPreviewScene == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-		}
+		CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 		const Vec3& rCalcSize = m_rSceneNode->GetSize();
 		const float volumeRadius = std::min(rCalcSize.z * 0.5f, std::min(rCalcSize.y * 0.5f, rCalcSize.x * 0.5f));

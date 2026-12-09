@@ -167,11 +167,7 @@ void SBuildingBlocks_WidgetTextDef::Development_DoValidation(const SBuildingBloc
 	if ((m_sizing.m_width.m_behavior == 5 || m_sizing.m_height.m_behavior == 5) && m_autoFontSize)
 	{
 		const char* const assetName = gEnv->pDataCore->GetNameFromRecordStruct_Development(&rCanvasDef);
-		cigHandleDataAssertDynamicMessageImpl(
-			assetName,
-			static_cast<EDevTeam>(34),
-			"!m_autoFontSize;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_TextSceneNode.cpp:111;[BuildingBlocks] Text Node [%s] has tried to set Auto Font Size while also enabling Auto Node Size, which is incompatible. Auto Font size will be ignored",
-			m_name.c_str());
+		CRY_ASSERT_DATA(assetName, static_cast<EDevTeam>(34), false, "[BuildingBlocks] Text Node [%s] has tried to set Auto Font Size while also enabling Auto Node Size, which is incompatible. Auto Font size will be ignored", m_name.c_str());
 	}
 }
 
@@ -182,21 +178,10 @@ public:
 	{
 		CBuildingBlocks_TextSceneNode::StaticInitialize();
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:"
-				"982;Datacore Enums must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Enums must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:983"
-				";Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct "
-				"in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 
@@ -641,12 +626,7 @@ void CBuildingBlocks_TextSceneNode::ProcessLocStringForFormatting()
 			else
 			{
 				const char* const assetName = gEnv->pDataCore->GetNameFromRecordStruct_Development(m_rTextNodeDef);
-				cigHandleDataAssertDynamicMessageImpl(
-					assetName,
-					static_cast<EDevTeam>(34),
-					"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_TextSceneNode.cpp:411;[BuildingBlocks] Text Node[%s] is trying to process a mangled image tag, partial string content = \n\n%S",
-					m_rDef->m_name.c_str(),
-					wOutput.substr(0, 64).c_str());
+				CRY_ASSERT_DATA(assetName, static_cast<EDevTeam>(34), false, "[BuildingBlocks] Text Node[%s] is trying to process a mangled image tag, partial string content = \n\n%S", m_rDef->m_name.c_str(), wOutput.substr(0, 64).c_str());
 				imgIdx = CryStringT<wchar_t>::npos;
 			}
 		}
@@ -657,12 +637,7 @@ void CBuildingBlocks_TextSceneNode::ProcessLocStringForFormatting()
 			if (closeBracketIdx == CryStringT<wchar_t>::npos || nextIdx > wOutputLength || emOpenIdx <= currentIdx)
 			{
 				const char* const assetName = gEnv->pDataCore->GetNameFromRecordStruct_Development(m_rTextNodeDef);
-				cigHandleDataAssertDynamicMessageImpl(
-					assetName,
-					static_cast<EDevTeam>(34),
-					"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_TextSceneNode.cpp:458;[BuildingBlocks] Text Node[%s] is trying to process a mangled emphasis termination tag, partial string content = \n\n%S",
-					m_rDef->m_name.c_str(),
-					wOutput.substr(0, 64).c_str());
+				CRY_ASSERT_DATA(assetName, static_cast<EDevTeam>(34), false, "[BuildingBlocks] Text Node[%s] is trying to process a mangled emphasis termination tag, partial string content = \n\n%S", m_rDef->m_name.c_str(), wOutput.substr(0, 64).c_str());
 				emCloseIdx = CryStringT<wchar_t>::npos;
 			}
 			else
@@ -725,12 +700,7 @@ void CBuildingBlocks_TextSceneNode::ProcessLocStringForFormatting()
 			if (closeBracketIdx == CryStringT<wchar_t>::npos || nextIdx > wOutputLength || emOpenIdx < currentIdx)
 			{
 				const char* const assetName = gEnv->pDataCore->GetNameFromRecordStruct_Development(m_rTextNodeDef);
-				cigHandleDataAssertDynamicMessageImpl(
-					assetName,
-					static_cast<EDevTeam>(34),
-					"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_TextSceneNode.cpp:486;[BuildingBlocks] Text Node[%s] is trying to process a mangled emphasis tag, partial string content = \n\n%S",
-					m_rDef->m_name.c_str(),
-					wOutput.substr(0, 64).c_str());
+				CRY_ASSERT_DATA(assetName, static_cast<EDevTeam>(34), false, "[BuildingBlocks] Text Node[%s] is trying to process a mangled emphasis tag, partial string content = \n\n%S", m_rDef->m_name.c_str(), wOutput.substr(0, 64).c_str());
 				emOpenIdx = CryStringT<wchar_t>::npos;
 			}
 			else
@@ -1217,11 +1187,7 @@ bool CBuildingBlocks_TextSceneNode::CalculateStartStopTimes()
 				if (pVariable->GetTimestampType() != animationTimer)
 				{
 					const char* const assetName = gEnv->pDataCore->GetNameFromRecordStruct_Development(m_rTextNodeDef);
-					cigHandleDataAssertDynamicMessageImpl(
-						assetName,
-						static_cast<EDevTeam>(34),
-						"pVariable->GetTimestampType() == animationTimer;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_TextSceneNode.cpp:829;[BuildingBlocks] Text Node[%s] timeStampType used by the animation System and the timestampType used by the binding does not match up",
-						m_rDef->m_name.c_str());
+					CRY_ASSERT_DATA(assetName, static_cast<EDevTeam>(34), false, "[BuildingBlocks] Text Node[%s] timeStampType used by the animation System and the timestampType used by the binding does not match up", m_rDef->m_name.c_str());
 				}
 
 				const float totalSeconds = static_cast<float>(m_processedLocString.length()) / charsPerSec;
@@ -1283,33 +1249,21 @@ IBuildingBlocksRenderer* CBuildingBlocks_TextSceneNode::CreatePaintRenderer(IEnt
 EBuildingBlocks_TextAlignment::Enum CBuildingBlocks_TextSceneNode::GetHorizontalAlignmentAsEnum() const
 {
 	const int64 value = GetField(EBuildingBlocksIntegerField::HorizontalAlignment);
-	if (value < 0 || value >= 4)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"GetField(EInteger::HorizontalAlignment) >= 0 && GetField(EInteger::HorizontalAlignment) < EBuildingBlocks_TextAlignment::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_TextSceneNode.cpp:895;EBuildingBlocks_TextAlignment : Type out of bounds");
-	}
+	CRY_ASSERT_MESSAGE(!(value < 0 || value >= 4), "EBuildingBlocks_TextAlignment : Type out of bounds");
 	return static_cast<EBuildingBlocks_TextAlignment::Enum>(GetField(EBuildingBlocksIntegerField::HorizontalAlignment));
 }
 
 EBuildingBlocks_VerticalTextAlignment::Enum CBuildingBlocks_TextSceneNode::GetVerticalAlignmentAsEnum() const
 {
 	const int64 value = GetField(EBuildingBlocksIntegerField::VerticalAlignment);
-	if (value < 0 || value >= 3)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"GetField(EInteger::VerticalAlignment) >= 0 && GetField(EInteger::VerticalAlignment) < EBuildingBlocks_VerticalTextAlignment::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_TextSceneNode.cpp:900;EBuildingBlocks_VerticalTextAlignment : Type out of bounds");
-	}
+	CRY_ASSERT_MESSAGE(!(value < 0 || value >= 3), "EBuildingBlocks_VerticalTextAlignment : Type out of bounds");
 	return static_cast<EBuildingBlocks_VerticalTextAlignment::Enum>(GetField(EBuildingBlocksIntegerField::VerticalAlignment));
 }
 
 EBuildingBlocks_Axis::Enum CBuildingBlocks_TextSceneNode::GetSquashAxisAsEnum() const
 {
 	const int64 value = GetField(EBuildingBlocksIntegerField::SquashAxis);
-	if (value < 0 || value >= 4)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"GetField(EInteger::SquashAxis) >= 0 && GetField(EInteger::SquashAxis) < EBuildingBlocks_Axis::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_TextSceneNode.cpp:905;EBuildingBlocks_Axis : Type out of bounds");
-	}
+	CRY_ASSERT_MESSAGE(!(value < 0 || value >= 4), "EBuildingBlocks_Axis : Type out of bounds");
 	return static_cast<EBuildingBlocks_Axis::Enum>(GetField(EBuildingBlocksIntegerField::SquashAxis));
 }
 

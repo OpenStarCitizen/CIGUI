@@ -45,18 +45,10 @@ public:
 	{
 		CBuildingBlocks_EditBoxSceneNode::StaticInitialize();
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:974;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:975;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 		SBuildingBlocks_WidgetEditBoxDef::Register(
@@ -135,11 +127,7 @@ void SBuildingBlocks_WidgetEditBoxDef::Development_DoValidation(const SBuildingB
 	}
 
 	const char* const canvasName = gEnv->pDataCore->GetNameFromRecordStruct_Development(&rCanvasDef);
-	cigHandleDataAssertDynamicMessageImpl(
-		canvasName,
-		DataAssertSeverity::UITech,
-		"bValidTextNode;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_EditBoxSceneNode.cpp:102;[BuildingBlocks] EditBox [%s] has TextNode which is neither a child nor a library node, please fix",
-		m_name.c_str());
+	CRY_ASSERT_DATA(canvasName, DataAssertSeverity::UITech, false, "[BuildingBlocks] EditBox [%s] has TextNode which is neither a child nor a library node, please fix", m_name.c_str());
 }
 
 void CBuildingBlocks_EditBoxSceneNode::StaticInitialize()

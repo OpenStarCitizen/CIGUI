@@ -178,11 +178,11 @@ public:
 	virtual CBuildingBlocks_SceneNode* GetDependency(size_t index) const override;
 
 	Vec2 GetUVSize() const;
-	Vec2 GetStartStepPos() const;
-	Vec2 GetEndStepPos() const;
+	Vec3 GetStartStepPos() const;
+	Vec3 GetEndStepPos() const;
 	Vec3 GetEndPos() const;
 	uint16 GetVertexCount() const;
-	Vec2 GetVertex(uint16 index) const;
+	Vec3 GetVertex(uint16 index) const;
 
 	CBuildingBlocks_SceneNode* GetTargetWidget() const
 	{

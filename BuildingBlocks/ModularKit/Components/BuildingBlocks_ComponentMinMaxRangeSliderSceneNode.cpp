@@ -322,14 +322,7 @@ void CBuildingBlocks_MinMaxRangeSliderComponentSceneNode::UpdateSliderVariable(E
 
 	const CryStringT<char>& minVariableName = GetField(EBuildingBlocksStringField::VariableInput0);
 	const CryStringT<char>& maxVariableName = GetField(EBuildingBlocksStringField::VariableInput1);
-	if (!minVariableName.empty() && minVariableName.compare(maxVariableName) == 0)
-	{
-		cigHandleDataAssertDynamicMessageImpl(
-			Development_GetAssetName(),
-			static_cast<EDevTeam>(34),
-			"minVariableName.empty() || minVariableName.compare(maxVariableName) != 0;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/ModularKit/Components/BuildingBlocks_ComponentMinMaxRangeSliderSceneNode.cpp:291;[BuildingBlocks] %s - Min and Max variable names are equal.",
-			GetName());
-	}
+	CRY_ASSERT_DATA(Development_GetAssetName(), static_cast<EDevTeam>(34), minVariableName.empty() || minVariableName.compare(maxVariableName) != 0, "[BuildingBlocks] %s - Min and Max variable names are equal.", GetName());
 
 	CBindingsURL& rVariableURL = (sliderBound == eMin) ? m_minVariableURL : m_maxVariableURL;
 	const CryStringT<char>& rVariableName = (sliderBound == eMin) ? minVariableName : maxVariableName;

@@ -86,11 +86,7 @@ void CBuildingBlocks_PrimitiveRenderer::OnUpdate()
 void CBuildingBlocks_PrimitiveRenderer::OnActivate()
 {
 	const bool sortViaPivot = m_rSceneNode->DoesSortViaPivot();
-	if (m_pPreviewScene == nullptr)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-	}
+	CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 	const CryStringT<char>& materialPath = m_rSceneNode->GetField(static_cast<EBuildingBlocksStringField::Enum>(0x2A));
 	const char* const resolvedMaterial = materialPath.empty()

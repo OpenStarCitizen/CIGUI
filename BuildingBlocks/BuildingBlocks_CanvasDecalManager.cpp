@@ -56,22 +56,14 @@ CBuildingBlocks_CanvasDecalManager::~CBuildingBlocks_CanvasDecalManager()
 
 void CBuildingBlocks_CanvasDecalManager::Register(TComponentPtr<IEntityComponentUICanvasDecal> canvasDecalPtr)
 {
-	if (!canvasDecalPtr)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"canvasDecalPtr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasDecalManager.cpp:50;");
-	}
+	CRY_ASSERT(canvasDecalPtr);
 
 	m_pendingRegistrations.Write()->insert(canvasDecalPtr);
 }
 
 void CBuildingBlocks_CanvasDecalManager::Unregister(TComponentPtr<IEntityComponentUICanvasDecal> canvasDecalPtr)
 {
-	if (!canvasDecalPtr)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"canvasDecalPtr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasDecalManager.cpp:60;");
-	}
+	CRY_ASSERT(canvasDecalPtr);
 
 	m_pendingRegistrations.Write()->erase(canvasDecalPtr);
 
@@ -101,12 +93,9 @@ void CBuildingBlocks_CanvasDecalManager::Unregister(TComponentPtr<IEntityCompone
 
 		if (pObject->m_pRTTObject != nullptr)
 		{
-			if (IEntity* const pHostEntity = canvasDecalPtr->GetComponentHostPtr().get())
+			if (const TComponentPtr<IEntityRenderProxy> pRenderProxy = canvasDecalPtr->QueryComponent<IEntityRenderProxy>())
 			{
-				if (const TComponentPtr<IEntityRenderProxy> pRenderProxy = pHostEntity->GetComponent<IEntityRenderProxy>())
-				{
-					pObject->m_pRTTObject->MT_UnlinkTargetRenderNode(pRenderProxy->GetRenderNode());
-				}
+				pObject->m_pRTTObject->MT_UnlinkTargetRenderNode(pRenderProxy->GetRenderNode());
 			}
 		}
 

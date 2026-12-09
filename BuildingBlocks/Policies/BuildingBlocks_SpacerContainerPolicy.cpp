@@ -136,19 +136,11 @@ void CBuildingBlocks_SpacerContainerPolicy::ProcessLayout(uint8 autoSizeComputeP
 					SLayoutItem& itemB = m_layoutItems[j];
 					if (m_useSphere)
 					{
-						if (itemA.m_pNode == nullptr)
-						{
-							cigHandleCodeAssertStaticMessage(
-								"m_pNode;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/Policies/BuildingBlocks_SpacerContainerPolicy.cpp:241;");
-						}
+						CRY_ASSERT(m_pNode);
 						const Vec3_tpl<float> sizeA = itemA.m_pNode->GetSize();
 						const float radiusA = sizeA.GetLength() * 0.5f * m_boundsScale;
 
-						if (itemB.m_pNode == nullptr)
-						{
-							cigHandleCodeAssertStaticMessage(
-								"m_pNode;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/Policies/BuildingBlocks_SpacerContainerPolicy.cpp:241;");
-						}
+						CRY_ASSERT(m_pNode);
 						const Vec3_tpl<float> sizeB = itemB.m_pNode->GetSize();
 						const float radiusB = sizeB.GetLength() * 0.5f * m_boundsScale;
 
@@ -221,11 +213,7 @@ void CBuildingBlocks_SpacerContainerPolicy::ProcessLayout(uint8 autoSizeComputeP
 
 Vec3_tpl<float> CBuildingBlocks_SpacerContainerPolicy::SLayoutItem::CalcOrigin() const
 {
-	if (m_pNode == nullptr)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_pNode;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/Policies/BuildingBlocks_SpacerContainerPolicy.cpp:215;");
-	}
+	CRY_ASSERT(m_pNode);
 
 	const Vec3_tpl<float> nodeSize = m_pNode->GetSize();
 	const Vec3_tpl<float> nodePivot = m_pNode->GetPivot();

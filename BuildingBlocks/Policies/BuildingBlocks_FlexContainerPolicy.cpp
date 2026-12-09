@@ -657,56 +657,36 @@ EBuildingBlocks_UnidirectionalScrollDirection::Enum CBuildingBlocks_FlexContaine
 
 EBuildingBlocks_FlexDirection::Enum CBuildingBlocks_FlexContainerPolicy::GetFlexDirectionAsEnum() const
 {
-	if (m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexDirection) < 0
-		|| m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexDirection) >= 4)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexDirection) >= 0 && m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexDirection) < EBuildingBlocks_FlexDirection::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/Policies/BuildingBlocks_FlexContainerPolicy.cpp:557;EBuildingBlocks_FlexDirection : Type out of bounds");
-	}
+	CRY_ASSERT_MESSAGE(!(m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexDirection) < 0
+		|| m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexDirection) >= 4), "EBuildingBlocks_FlexDirection : Type out of bounds");
 	return static_cast<EBuildingBlocks_FlexDirection::Enum>(m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexDirection));
 }
 
 EBuildingBlocks_FlexWrap::Enum CBuildingBlocks_FlexContainerPolicy::GetFlexWrapAsEnum() const
 {
-	if (m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexWrap) < 0
-		|| m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexWrap) >= 4)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexWrap) >= 0 && m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexWrap) < EBuildingBlocks_FlexWrap::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/Policies/BuildingBlocks_FlexContainerPolicy.cpp:564;EBuildingBlocks_FlexWrap : Type out of bounds");
-	}
+	CRY_ASSERT_MESSAGE(!(m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexWrap) < 0
+		|| m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexWrap) >= 4), "EBuildingBlocks_FlexWrap : Type out of bounds");
 	return static_cast<EBuildingBlocks_FlexWrap::Enum>(m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexWrap));
 }
 
 EBuildingBlocks_FlexAxisJustification::Enum CBuildingBlocks_FlexContainerPolicy::GetFlexAxisJustificationAsEnum() const
 {
-	if (m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexAxisJustification) < 0
-		|| m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexAxisJustification) >= 7)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexAxisJustification) >= 0 && m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexAxisJustification) < EBuildingBlocks_FlexAxisJustification::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/Policies/BuildingBlocks_FlexContainerPolicy.cpp:571;EBuildingBlocks_FlexAxisJustification : Type out of bounds");
-	}
+	CRY_ASSERT_MESSAGE(!(m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexAxisJustification) < 0
+		|| m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexAxisJustification) >= 7), "EBuildingBlocks_FlexAxisJustification : Type out of bounds");
 	return static_cast<EBuildingBlocks_FlexAxisJustification::Enum>(m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexAxisJustification));
 }
 
 EBuildingBlocks_FlexAxisJustification::Enum CBuildingBlocks_FlexContainerPolicy::GetFlexCrossAxisJustificationAsEnum() const
 {
-	if (m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexCrossAxisJustification) < 0
-		|| m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexCrossAxisJustification) >= 7)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexCrossAxisJustification) >= 0 && m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexCrossAxisJustification) < EBuildingBlocks_FlexAxisJustification::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/Policies/BuildingBlocks_FlexContainerPolicy.cpp:578;EBuildingBlocks_FlexAxisJustification : Type out of bounds");
-	}
+	CRY_ASSERT_MESSAGE(!(m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexCrossAxisJustification) < 0
+		|| m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexCrossAxisJustification) >= 7), "EBuildingBlocks_FlexAxisJustification : Type out of bounds");
 	return static_cast<EBuildingBlocks_FlexAxisJustification::Enum>(m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexCrossAxisJustification));
 }
 
 EBuildingBlocks_FlexItemAlignment::Enum CBuildingBlocks_FlexContainerPolicy::GetFlexItemAlignmentAsEnum() const
 {
-	if (m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexItemAlignment) < 0
-		|| m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexItemAlignment) >= 4)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexItemAlignment) >= 0 && m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexItemAlignment) < EBuildingBlocks_FlexItemAlignment::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/Policies/BuildingBlocks_FlexContainerPolicy.cpp:585;EBuildingBlocks_FlexItemAlignment : Type out of bounds");
-	}
+	CRY_ASSERT_MESSAGE(!(m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexItemAlignment) < 0
+		|| m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexItemAlignment) >= 4), "EBuildingBlocks_FlexItemAlignment : Type out of bounds");
 	return static_cast<EBuildingBlocks_FlexItemAlignment::Enum>(m_rSceneNode.GetField(EBuildingBlocksIntegerField::FlexItemAlignment));
 }
 

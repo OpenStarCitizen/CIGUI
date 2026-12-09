@@ -524,22 +524,17 @@ void CEntityComponentUIEntityService::AddAllRenderLayerNodesToRTTO(IRenderToText
 	{
 		ForEachActiveEntry([pRTTO, renderLayer](int id, const IUIEntityServiceWrapper& rWrapper) -> void
 		{
-			if (const IBuildingBlocksPreviewScene* pScene = rWrapper.GetPreviewScene())
+			const IBuildingBlocksPreviewScene* pPreviewScene = rWrapper.GetPreviewScene();
+			if (pPreviewScene != nullptr && pPreviewScene->GetRenderLayer() == renderLayer)
 			{
-				if (pScene->GetRenderLayer() == renderLayer)
+				if (IEntity* pEntity = rWrapper.GetEntity().get())
 				{
-					if (const IEntityPtr entityPtr = rWrapper.GetEntity())
+					if (TComponentPtr<IEntityRenderProxy> pRenderProxy = pEntity->GetComponent<IEntityRenderProxy>())
 					{
-						if (IEntity* pEntity = entityPtr.get())
+						if (IRenderNode* pRenderNode = pRenderProxy->GetRenderNode())
 						{
-							if (TComponentPtr<IEntityRenderProxy> pRenderProxy = pEntity->GetComponent<IEntityRenderProxy>())
-							{
-								if (IRenderNode* pRenderNode = pRenderProxy->GetRenderNode())
-								{
-									IRenderToTextureObject::SOverrideParams overrideParams;
-									pRTTO->MT_AddRenderNode(pRenderNode, overrideParams);
-								}
-							}
+							IRenderToTextureObject::SOverrideParams overrideParams;
+							pRTTO->MT_AddRenderNode(pRenderNode, overrideParams);
 						}
 					}
 				}

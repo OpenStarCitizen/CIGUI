@@ -91,12 +91,11 @@ public:
 
 	virtual void PrepareUpdate() override;
 	virtual void Update() override;
-	virtual void DebugGUI_OnDraw(IDebugGUI& rDebugGUI) override;
 
 	void OnNodeRegistered();
 	void OnNodeUnregistered();
 	void SyncGhostPrimCount();
-	void RenderDebugHelpers(IDebugGUI& rDebugGUI);
+	void RenderDebugHelpers();
 
 	CBuildingBlocks_CardRTTOwner* GetRTTOwner() const
 	{
@@ -113,8 +112,6 @@ public:
 protected:
 	virtual void OnActivate() override;
 	virtual void OnDeactivate() override;
-	virtual void OnUpdate() override;
-	virtual void OnRefreshUVs() override;
 
 private:
 	void RemovePrimsFromService();

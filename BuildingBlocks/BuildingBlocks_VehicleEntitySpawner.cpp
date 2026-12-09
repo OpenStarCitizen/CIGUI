@@ -69,9 +69,7 @@ bool CBuildingBlocks_VehicleEntitySpawner::Spawn(
 	const IEntityClass* const pDummyClass = gEnv->pEntitySystem->GetClassRegistry()->FindClass("defaultLoadoutDummy");
 	if (pDummyClass == nullptr)
 	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_VehicleEntitySpawner.cpp:115;[BuildingBlocks] Unable to spawn Vehicle dummy class %s",
-			"defaultLoadoutDummy");
+		CRY_ASSERT_MESSAGE(false, "[BuildingBlocks] Unable to spawn Vehicle dummy class %s", "defaultLoadoutDummy");
 		return false;
 	}
 

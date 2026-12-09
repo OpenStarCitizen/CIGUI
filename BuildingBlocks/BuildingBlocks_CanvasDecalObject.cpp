@@ -35,14 +35,14 @@ const Vec2_tpl<float> CBuildingBlocks_CanvasDecalObject::s_dummyCursorPos(-1.0f,
 CBuildingBlocks_CanvasDecalObject::CBuildingBlocks_CanvasDecalObject(
 	TComponentPtr<IEntityComponentUICanvasDecal> canvasDecalPtr,
 	TComponentPtr<IEntityRenderProxy> renderProxyPtr)
-	: m_vForcedResolution(1024, 0)
-	, m_vForcedResolutionLastFrameRendered(0, 0)
+	: m_vForcedResolution(1024, 1024)
+	, m_vForcedResolutionLastFrameRendered(-1, -1)
 	, m_pRootNode(nullptr)
 	, m_pFlashService(nullptr)
 	, m_pPreviewSceneService(new CBuildingBlocks_PreviewSceneService(nullptr, nullptr, nullptr))
-	, m_hostAspectRatio(1.0f)
-	, m_flashPlayerRenderDelay(0)
-	, m_flashPlayerResetDelay(0)
+	, m_hostAspectRatio(0.0f)
+	, m_flashPlayerRenderDelay(3)
+	, m_flashPlayerResetDelay(4)
 	, m_renderingState(ERenderingState::eRS_Idle)
 	, m_canvasStatus(IBuildingBlocksCanvasEnvironment::EStatus::Constructing)
 	, m_flaggedForDeletion(false)
@@ -181,11 +181,7 @@ void CBuildingBlocks_CanvasDecalObject::Attach(
 
 	if (m_pRTTObject != nullptr && pFlashPlayer != nullptr && pViewController != nullptr)
 	{
-		if (m_pFlashService != nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"m_pFlashService == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasDecalObject.cpp:213;[CanvasDecalObject] Object already created");
-		}
+		CRY_ASSERT_MESSAGE(m_pFlashService == nullptr, "[CanvasDecalObject] Object already created");
 
 		m_pFlashService = new SBuildingBlocks_FlashService(pFlashPlayer, pViewController.get());
 		m_pRTTObject->MT_SetFlashPlayer(pFlashPlayer->CreateWrapper(), 0u, false, false);
@@ -196,11 +192,7 @@ void CBuildingBlocks_CanvasDecalObject::Attach(
 		const SBuildingBlocks_CanvasDef& canvasDef = m_vpCanvasDecalDesc.front()->GetCanvas();
 		if (const SBuildingBlocks_WidgetBaseDef* const pRootWidget = canvasDef.GetRootWidget())
 		{
-			if (m_pRootNode != nullptr)
-			{
-				cigHandleCodeAssertStaticMessage(
-					"m_pRootNode == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasDecalObject.cpp:347;[CanvasDecalObject] Error Detach() not called before UpdateCanvas");
-			}
+			CRY_ASSERT_MESSAGE(m_pRootNode == nullptr, "[CanvasDecalObject] Error Detach() not called before UpdateCanvas");
 
 			const CBindingsURL emptyUrl;
 			m_pRootNode = pRootWidget->Instantiate(*this, nullptr, emptyUrl);
@@ -447,9 +439,9 @@ float CBuildingBlocks_CanvasDecalObject::GetHostAspectRatio() const
 
 int CBuildingBlocks_CanvasDecalObject::GetDefaultRTTOID() const
 {
-	if (m_pRTTObject != nullptr)
+	if (m_pInitialRenderProxyEntity)
 	{
-		return m_pRTTObject->GetId();
+		return static_cast<int>(m_pInitialRenderProxyEntity->GetId());
 	}
 	return -1;
 }

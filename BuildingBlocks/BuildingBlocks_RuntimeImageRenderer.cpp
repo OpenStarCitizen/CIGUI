@@ -74,12 +74,7 @@ void CBuildingBlocks_RuntimeImageRenderer::Update()
 
 void CBuildingBlocks_RuntimeImageRenderer::OnActivate()
 {
-	if (m_pPrim != nullptr)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_pPrim == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_RuntimeImageRenderer.cpp:54;[BuildingBlocks] : %s Already created primitive",
-			"CBuildingBlocks_RuntimeImageRenderer::OnActivate");
-	}
+	CRY_ASSERT_MESSAGE(m_pPrim == nullptr, "[BuildingBlocks] : %s Already created primitive", "CBuildingBlocks_RuntimeImageRenderer::OnActivate");
 
 	m_pPrim = new SPrimitiveSegmentedQuad();
 	if (m_pPrim != nullptr)
@@ -90,20 +85,10 @@ void CBuildingBlocks_RuntimeImageRenderer::OnActivate()
 	}
 
 	const int64 imageSource = m_rSceneNode->GetField(static_cast<EBuildingBlocksIntegerField::Enum>(0x23));
-	if (imageSource >= 15)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"imageSource < RuntimeImageSource::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_RuntimeImageRenderer.cpp:64;[BuildingBlocks] %s : Runtime image source of %d is out of bounds",
-			"CBuildingBlocks_RuntimeImageRenderer::OnActivate",
-			static_cast<int>(imageSource));
-	}
+	CRY_ASSERT_MESSAGE(imageSource < RuntimeImageSource::COUNT, "[BuildingBlocks] %s : Runtime image source of %d is out of bounds", "CBuildingBlocks_RuntimeImageRenderer::OnActivate", static_cast<int>(imageSource));
 
 	const bool sortViaPivot = m_rSceneNode->DoesSortViaPivot();
-	if (m_pPreviewScene == nullptr)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-	}
+	CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 	const CryStringT<char>& materialPath = m_rSceneNode->GetField(static_cast<EBuildingBlocksStringField::Enum>(0x2A));
 	const char* const resolvedMaterial = materialPath.empty()

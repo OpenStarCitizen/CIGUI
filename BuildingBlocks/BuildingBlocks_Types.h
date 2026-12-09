@@ -1000,7 +1000,10 @@ namespace EBuildingBlocks_UnidirectionalAutoScrollBehavior
 		LeftToRight_Always = 0,
 		LeftToRight_IfLong = 1,
 		RightToLeft_Always = 2,
-		RightToLeft_IfLong = 3
+		RightToLeft_IfLong = 3,
+		Bounce = 4,
+		COUNT = 5,
+		UNDEFINED = 5
 	};
 }
 
@@ -1171,6 +1174,22 @@ struct SStaticFieldUpdaterSettings
 		, m_preTransformFlags(preTransformFlags)
 		, m_policyType(policyType)
 	{
+	}
+
+	SStaticFieldUpdaterSettings(const SStaticFieldUpdaterSettings&) = default;
+	SStaticFieldUpdaterSettings& operator=(const SStaticFieldUpdaterSettings&) = default;
+	SStaticFieldUpdaterSettings& operator=(SStaticFieldUpdaterSettings&& rOther)
+	{
+		CRY_ASSERT_MESSAGE(!IsValid(), "[BuildingBlocks] %s : Field updater setting already assigned", "SStaticFieldUpdaterSettings::operator =");
+		m_memberOffset = rOther.m_memberOffset;
+		m_recursiveDirtyFlags = rOther.m_recursiveDirtyFlags;
+		m_localDirtyFlags = rOther.m_localDirtyFlags;
+		m_processPreparePhaseFlags = rOther.m_processPreparePhaseFlags;
+		m_postUpdateFuncId = rOther.m_postUpdateFuncId;
+		m_postUpdateCommandFlags = rOther.m_postUpdateCommandFlags;
+		m_preTransformFlags = rOther.m_preTransformFlags;
+		m_policyType = rOther.m_policyType;
+		return *this;
 	}
 
 	bool IsValid() const

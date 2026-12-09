@@ -249,17 +249,18 @@ void CBuildingBlocks_RuntimeVolumeRenderer::OnActivate()
 {
 	m_rEntityService->AddListener(this);
 
-	const IEntityPtr pEntity = m_rRuntimeVolumeNode->GetEnvironment()->GetHostPtr();
-	if (!pEntity || pEntity->IsRemoving())
-	{
-		cigHandleCodeAssertStaticMessage(
-			"pEntity && !pEntity->IsRemoving();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_RuntimeVolumeRenderer.cpp:229;");
-	}
+	IBuildingBlocksCanvasEnvironment* const pEnv = m_rRuntimeVolumeNode->GetEffectiveEnvironment();
+	const IEntityPtr pEntity = pEnv ? pEnv->GetHostPtr() : IEntityPtr();
+	CRY_ASSERT(pEntity && !pEntity->IsRemoving());
 
 	if (pEntity && !pEntity->IsRemoving())
 	{
 		g_pCIGUI->GetAssetManager()->AddMaterialEntry(m_materialPath.c_str(), this);
-		m_rRuntimeVolumeNode->RequestProcessPreparePhase(3u);
+		if (m_rRuntimeVolumeNode->HasBoolFlag(CBuildingBlocks_SceneNode::eCalculatedIsActive))
+		{
+			m_rRuntimeVolumeNode->EnableUpdatePhase(ESceneNodeProcessPhaseId::Update);
+			m_rRuntimeVolumeNode->EnableUpdatePhase(ESceneNodeProcessPhaseId::Prepare);
+		}
 		m_rRuntimeVolumeNode->SetDirty(0x80000uLL);
 	}
 
@@ -379,18 +380,8 @@ void CBuildingBlocks_RuntimeVolumeRenderer::AddTargetVolume()
 			if (gEnv != nullptr && gEnv->pEntitySystem != nullptr)
 			{
 				const RuntimeImageSource::Enum resolvedSource = GetRuntimeImageSource();
-				if (resolvedSource < RuntimeImageSource::FIRST || resolvedSource > RuntimeImageSource::LAST)
-				{
-					cigHandleCodeAssertDynamicMessageImpl(
-						"imageSource >= RuntimeImageSource::FIRST && imageSource <= RuntimeImageSource::LAST;C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\ICIGUI/RuntimeImageTypes.h:98;SCEvt_RegisterRuntimeVolume : imageSource of %d out of bounds",
-						static_cast<int>(resolvedSource));
-				}
-				if (m_rttoId < 0)
-				{
-					cigHandleCodeAssertDynamicMessageImpl(
-						"rttoId >= 0;C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\ICIGUI/RuntimeImageTypes.h:99;SCEvt_RegisterRuntimeVolume : rttoId must be a valid RTTO ID: %d",
-						m_rttoId);
-				}
+				CRY_ASSERT_MESSAGE(resolvedSource >= RuntimeImageSource::FIRST && resolvedSource <= RuntimeImageSource::LAST, "SCEvt_RegisterRuntimeVolume : imageSource of %d out of bounds", static_cast<int>(resolvedSource));
+				CRY_ASSERT_MESSAGE(m_rttoId >= 0, "SCEvt_RegisterRuntimeVolume : rttoId must be a valid RTTO ID: %d", m_rttoId);
 
 				if (const IEntityPtr pAggregate = pEntity->GetAggregateEntity())
 				{
@@ -399,7 +390,7 @@ void CBuildingBlocks_RuntimeVolumeRenderer::AddTargetVolume()
 				}
 			}
 
-			if (IPickableObject* const pPreviewPickable = GetPreviewScene().GetPickableObject())
+			if (IPickableObject* const pPreviewPickable = GetPreviewScene()->GetPickableObject())
 			{
 				SPickableCreate_RuntimeVolume pickCreate;
 				pickCreate.m_solidType = static_cast<EPickableSolidType>(3);
@@ -473,18 +464,8 @@ void CBuildingBlocks_RuntimeVolumeRenderer::RemoveTargetVolume()
 	{
 		if (const IEntityPtr pEntity = pEnv ? pEnv->GetHostPtr() : IEntityPtr())
 		{
-			if (m_cachedImageSource < RuntimeImageSource::FIRST || m_cachedImageSource > RuntimeImageSource::LAST)
-			{
-				cigHandleCodeAssertDynamicMessageImpl(
-					"imageSource >= RuntimeImageSource::FIRST && imageSource <= RuntimeImageSource::LAST;C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\ICIGUI/RuntimeImageTypes.h:116;SCEvt_UnregisterRuntimeVolume : imageSource of %d out of bounds",
-					static_cast<int>(m_cachedImageSource));
-			}
-			if (m_rttoId < 0)
-			{
-				cigHandleCodeAssertDynamicMessageImpl(
-					"rttoId >= 0;C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\ICIGUI/RuntimeImageTypes.h:117;SCEvt_UnregisterRuntimeVolume : rttoId must be a valid RTTO ID: %d",
-					m_rttoId);
-			}
+			CRY_ASSERT_MESSAGE(m_cachedImageSource >= RuntimeImageSource::FIRST && m_cachedImageSource <= RuntimeImageSource::LAST, "SCEvt_UnregisterRuntimeVolume : imageSource of %d out of bounds", static_cast<int>(m_cachedImageSource));
+			CRY_ASSERT_MESSAGE(m_rttoId >= 0, "SCEvt_UnregisterRuntimeVolume : rttoId must be a valid RTTO ID: %d", m_rttoId);
 
 			if (gEnv != nullptr && gEnv->pEntitySystem != nullptr)
 			{
@@ -505,12 +486,7 @@ void CBuildingBlocks_RuntimeVolumeRenderer::RemoveTargetVolume()
 
 void CBuildingBlocks_RuntimeVolumeRenderer::CreateWrapper()
 {
-	if (m_pEntityWrapper != nullptr)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_pEntityWrapper == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_RuntimeVolumeRenderer.cpp:387;[BuildingBlocks] %s creating a wrapper where a wrapper already exists",
-			"CBuildingBlocks_RuntimeVolumeRenderer::CreateWrapper");
-	}
+	CRY_ASSERT_MESSAGE(m_pEntityWrapper == nullptr, "[BuildingBlocks] %s creating a wrapper where a wrapper already exists", "CBuildingBlocks_RuntimeVolumeRenderer::CreateWrapper");
 
 	const CryStringT<char> defaultGeoPath("Objects/default/primitive_sphere_noproxy.cgf");
 	CryStringT<char> cacheKey = CBuildingBlocks_GeometryEntitySpawner::CreateCacheKey(defaultGeoPath, CryStringT<char>());
@@ -557,12 +533,14 @@ void CBuildingBlocks_RuntimeVolumeRenderer::UpdateTransform()
 	const float boundScale = (maxAxis > 1.192092896e-07f) ? maxAxis : 1.0f;
 
 	const Matrix34_tpl<double> localWorldTM = m_rRuntimeVolumeNode->CreateWorldTransform();
-	const Matrix34_tpl<double> scaledLocalTM = localWorldTM * Matrix34_tpl<double>::CreateScale(Vec3_tpl<double>(boundScale));
+	Matrix34_tpl<double> scaledLocalTM = localWorldTM * Matrix34_tpl<double>::CreateScale(Vec3_tpl<double>(boundScale));
+	const Vec3_tpl<double> centerOffset(m_rRuntimeVolumeNode->GetSize() * (0.5f / boundScale));
+	scaledLocalTM.SetTranslation(scaledLocalTM.TransformPoint(centerOffset));
 	const QuatTS_tpl<double> normalizedLocalQTS(scaledLocalTM);
 
-	const QuatTS_tpl<double> previewTransform = GetPreviewScene().GetTransform();
+	const QuatTS_tpl<double> previewTransform = GetPreviewScene()->GetSceneTransform();
 	const QuatTS_tpl<double> finalTransform = m_parentTransform * previewTransform * normalizedLocalQTS;
-	m_pRuntimeVolumeRenderNode->SetMatrix(Matrix34_tpl<double>(finalTransform));
+	m_pRuntimeVolumeRenderNode->SetMatrix(Matrix34_tpl<double>(finalTransform), ZoneSystem::ZONE_SPACE);
 }
 
 void CBuildingBlocks_RuntimeVolumeRenderer::UpdateSourceZoneHost()
@@ -664,12 +642,6 @@ void CBuildingBlocks_RuntimeVolumeRenderer::UpdateSourceVolumeBindingsURLs()
 RuntimeImageSource::Enum CBuildingBlocks_RuntimeVolumeRenderer::GetRuntimeImageSource() const
 {
 	const int64 rawSource = m_rRuntimeVolumeNode->GetField(static_cast<EBuildingBlocksIntegerField::Enum>(0x23));
-	if (rawSource >= 15)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"imageSource < RuntimeImageSource::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_RuntimeVolumeRenderer.cpp:541;[BuildingBlocks] %s : Runtime volume image source of %d is out of bounds",
-			"CBuildingBlocks_RuntimeVolumeRenderer::GetRuntimeImageSource",
-			static_cast<int>(rawSource));
-	}
+	CRY_ASSERT_MESSAGE(rawSource < RuntimeImageSource::COUNT, "[BuildingBlocks] %s : Runtime volume image source of %d is out of bounds", "CBuildingBlocks_RuntimeVolumeRenderer::GetRuntimeImageSource", static_cast<int>(rawSource));
 	return static_cast<RuntimeImageSource::Enum>(rawSource);
 }

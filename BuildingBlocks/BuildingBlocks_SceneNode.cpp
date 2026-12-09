@@ -3668,6 +3668,7 @@ void CBuildingBlocks_SceneNode::UnregisterChildRenderers()
 		it != children.rend();
 		++it)
 	{
+		(*it)->DeactivateRenderer();
 		(*it)->UnregisterRenderer();
 	}
 }
@@ -3859,36 +3860,57 @@ void CBuildingBlocks_SceneNode::CalculateTransformTree()
 			}
 
 			const bool bPositiveRadialTransform = parentRadialTransform > 0.0f;
-			const float primaryAxisLength = (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(2))
-				? parentFullSize.x
-				: parentFullSize.y;
-			const float axisPos = (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
-				? calculatedPos.y
-				: calculatedPos.x;
-			const float flippedPos = (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
-				? radialBasePos.y
-				: radialBasePos.x;
-			const float parentRatio = m_parentNode->m_appliedRadialTransformRatio;
-			const float safeRatioBase = (parentContentSize.y > FLT_EPSILON) ? parentContentSize.y : 1.0f;
-			const float radialAngleScale = (safeRatioBase - parentRatio) > FLT_EPSILON ? (safeRatioBase - parentRatio) : 1.0f;
-			const float angleHalf = -gf_PI * fabsf(parentRadialTransform);
-			const float angleFull = fabsf(angleHalf * 2.0f);
-			const float posAngle = (axisPos / radialAngleScale) * angleFull + angleHalf;
-			const float pivotCenterAngle = (flippedPos / radialAngleScale) * angleFull + angleHalf;
-			const float scaledWidthAngle = ((axisPos + localSize.x * 0.5f) / radialAngleScale) * angleFull + angleHalf;
-			const float scaledCenterAngle = ((flippedPos + localSize.x * 0.5f - localSize.x * pivot.x) / radialAngleScale) * angleFull + angleHalf;
-			const float orientedAngle = bPositiveRadialTransform ? pivotCenterAngle : (-gf_PI - pivotCenterAngle);
+			float radialAxisCoord = radialBasePos.y;
+			float radialDepthCoord = radialBasePos.z;
+			float localAxisSize = localSize.y;
+			float pivotAxis = pivot.y;
+			float pivotAxisCoord = scaledPivot.y;
+			float depthPivotCoord = scaledPivot.z;
+			float parentAxisSpan = parentFullSize.y;
+			float parentPostOffsetSpan = m_parentNode->m_postTransformSizeOffset.y;
+			float parentPostOffsetDepth = m_parentNode->m_postTransformSizeOffset.z;
 
-			const float radiusSign = bPositiveRadialTransform ? 1.0f : -1.0f;
-			float innerRadius = (bPositiveRadialTransform ? radialBasePos.y : -radialBasePos.y) + m_parentNode->m_appliedInnerRadius;
-			float targetCenterX = 0.0f;
-			float targetCenterY = 0.0f;
-			if (GetIsRadialRoot())
+			if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(2))
 			{
-				innerRadius = bPositiveRadialTransform
-					? ((parentContentSize.y + calculatedPos.z) - innerRadius)
-					: (calculatedPos.z + innerRadius);
-				targetCenterX = parentFullSize.x * 0.5f;
+				depthPivotCoord = scaledPivot.x;
+				radialDepthCoord = radialBasePos.x;
+				parentPostOffsetDepth = m_parentNode->m_postTransformSizeOffset.x;
+			}
+			else if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
+			{
+				radialAxisCoord = radialBasePos.x;
+				localAxisSize = localSize.x;
+				pivotAxis = pivot.x;
+				pivotAxisCoord = scaledPivot.x;
+				parentAxisSpan = parentFullSize.x;
+				parentPostOffsetSpan = m_parentNode->m_postTransformSizeOffset.x;
+			}
+
+			const float safeParentAxisSpan = (parentAxisSpan > FLT_EPSILON) ? parentAxisSpan : 1.0f;
+			const float radialAngleScale = ((safeParentAxisSpan - parentPostOffsetSpan) > FLT_EPSILON)
+				? (safeParentAxisSpan - parentPostOffsetSpan)
+				: 1.0f;
+			const float prevRadialPositionOffset = m_appliedRadialPositionOffset;
+			const float signedDepth = bPositiveRadialTransform ? radialDepthCoord : -radialDepthCoord;
+			const float innerRadius = signedDepth + m_parentNode->m_appliedInnerRadius;
+			const float angleHalf = fabsf(parentRadialTransform) * -gf_PI;
+			const float angleFull = fabsf(angleHalf * 2.0f);
+			const float axisPos = radialAxisCoord - pivotAxisCoord;
+			const float axisPosAngle = (axisPos / radialAngleScale) * angleFull + angleHalf;
+			const float radialPosAngle = (radialAxisCoord / radialAngleScale) * angleFull + angleHalf;
+			const float scaledWidthAngle = ((axisPos + localAxisSize * 0.5f) / radialAngleScale) * angleFull + angleHalf;
+			const float scaledCenterAngle = (((localAxisSize * 0.5f - localAxisSize * pivotAxis) + radialAxisCoord) / radialAngleScale) * angleFull + angleHalf;
+			const float orientedAngle = bPositiveRadialTransform ? radialPosAngle : (-gf_PI - radialPosAngle);
+			const float axisRotationSign = (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(0)) ? 1.0f : -1.0f;
+
+			float targetCenterCos = 0.0f;
+			float targetCenterSin = 0.0f;
+			if (m_parentNode->GetIsRadialRoot())
+			{
+				targetCenterSin = safeParentAxisSpan * 0.5f;
+				targetCenterCos = bPositiveRadialTransform
+					? ((radialDepthCoord + parentPostOffsetDepth) - innerRadius)
+					: (radialDepthCoord + innerRadius);
 			}
 			else
 			{
@@ -3897,82 +3919,108 @@ void CBuildingBlocks_SceneNode::CalculateTransformTree()
 				{
 					parentAngle = -gf_PI - parentAngle;
 				}
-				targetCenterX = cosf(parentAngle) * (-m_parentNode->m_appliedInnerRadius);
-				targetCenterY = sinf(parentAngle) * (-m_parentNode->m_appliedInnerRadius);
+				targetCenterCos = cosf(parentAngle) * (-m_parentNode->m_appliedInnerRadius);
+				targetCenterSin = sinf(parentAngle) * (-m_parentNode->m_appliedInnerRadius);
 			}
 
-			m_appliedRadialRotation = radiusSign + m_parentNode->m_appliedRadialRotation;
+			m_appliedRadialPositionOffset = radialDepthCoord + m_parentNode->m_appliedRadialPositionOffset;
+
 			Vec3 radialPos(ZERO);
 			if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(2))
 			{
-				radialPos.x = cosf(orientedAngle) * innerRadius + targetCenterX;
-				radialPos.y = sinf(orientedAngle) * innerRadius + targetCenterY;
+				radialPos.x = cosf(orientedAngle) * innerRadius + targetCenterCos;
 			}
 			else
 			{
-				radialPos.z = cosf(orientedAngle) * innerRadius + targetCenterX;
-				if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
-				{
-					radialPos.x = sinf(orientedAngle) * innerRadius + targetCenterY;
-				}
-				else
-				{
-					radialPos.y = sinf(orientedAngle) * innerRadius + targetCenterY;
-				}
+				radialPos.z = cosf(orientedAngle) * innerRadius + targetCenterCos;
+			}
+			if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
+			{
+				radialPos.x = sinf(orientedAngle) * innerRadius + targetCenterSin;
+			}
+			else
+			{
+				radialPos.y = sinf(orientedAngle) * innerRadius + targetCenterSin;
 			}
 
-			Vec3 radialRotAngles(Ang3(localRotation));
+			Ang3 pivotRotation(localRotation);
+			Ang3 radialRotAngles(pivotRotation);
 			if (HasBoolFlag(eInheritRotation))
 			{
-				const float axisSign = (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(0)) ? 1.0f : -1.0f;
 				if (GetField(EBuildingBlocksBooleanField::InheritRadialRotation))
 				{
-					m_appliedRadialTransform = (localSize.x / parentContentSize.x) * parentRadialTransform;
-					m_appliedRadialPositionalAngle = scaledWidthAngle - scaledCenterAngle;
-					m_appliedRadialTransformRatio = m_parentNode->m_appliedRadialTransformRatio * (localSize.x / parentContentSize.x);
-					m_appliedInnerRadius = (parentRadialTransform > 0.0f) ? (innerRadius - radialPos.y) : (innerRadius + radialPos.y);
+					const float sizeRatio = localAxisSize / safeParentAxisSpan;
+					m_appliedRadialTransform = sizeRatio * parentRadialTransform;
+					m_appliedRadialPositionalAngle = axisPosAngle - scaledWidthAngle;
+					m_appliedRadialTransformRatio = sizeRatio * m_parentNode->m_appliedRadialTransformRatio;
+					m_appliedInnerRadius = innerRadius - depthPivotCoord;
 
-					const bool bMaintainGap = GetField(EBuildingBlocksBooleanField::MaintainGapLength);
-					const float rotStep = bMaintainGap ? orientedAngle : -orientedAngle;
-					if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(0))
+					if (GetField(EBuildingBlocksBooleanField::InheritRadialShapeWarp))
 					{
-						radialRotAngles.x += rotStep * axisSign;
-					}
-					else if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
-					{
-						radialRotAngles.y += rotStep * axisSign;
+						const float pivotAngleDelta = (bPositiveRadialTransform ? radialPosAngle : -radialPosAngle) * axisRotationSign;
+						const float centerAngleDelta = (bPositiveRadialTransform ? scaledCenterAngle : -scaledCenterAngle) * axisRotationSign;
+						if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(0))
+						{
+							pivotRotation.x += pivotAngleDelta;
+							radialRotAngles.x += centerAngleDelta;
+						}
+						else if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
+						{
+							pivotRotation.y += pivotAngleDelta;
+							radialRotAngles.y += centerAngleDelta;
+						}
+						else
+						{
+							pivotRotation.z += pivotAngleDelta;
+							radialRotAngles.z += centerAngleDelta;
+						}
+
+						m_appliedRadialRotation = centerAngleDelta + m_parentNode->m_appliedRadialRotation;
+						const float localRadialAngle = radialPosAngle - axisPosAngle;
+						const float radialCosOffset = bPositiveRadialTransform
+							? (innerRadius - cosf(localRadialAngle) * m_appliedInnerRadius)
+							: (depthPivotCoord - (1.0f - cosf(localRadialAngle)) * m_appliedInnerRadius);
+						if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(2))
+						{
+							radialPos.x = radialCosOffset;
+						}
+						else
+						{
+							radialPos.z = radialCosOffset;
+						}
+						if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
+						{
+							radialPos.x = sinf(localRadialAngle) * m_appliedInnerRadius;
+						}
+						else
+						{
+							radialPos.y = sinf(localRadialAngle) * m_appliedInnerRadius;
+						}
+
+						radialPos -= Matrix33::CreateRotationXYZ(pivotRotation).GetInverted() * scaledPivot;
 					}
 					else
 					{
-						radialRotAngles.z += rotStep * axisSign;
+						const float angleDelta = (bPositiveRadialTransform ? radialPosAngle : -radialPosAngle) * axisRotationSign;
+						if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(0))
+						{
+							radialRotAngles.x += angleDelta;
+						}
+						else if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
+						{
+							radialRotAngles.y += angleDelta;
+						}
+						else
+						{
+							radialRotAngles.z += angleDelta;
+						}
+
+						m_appliedRadialRotation = angleDelta + m_parentNode->m_appliedRadialRotation;
+						radialPos -= Matrix33::CreateRotationXYZ(radialRotAngles).GetInverted() * scaledPivot;
 					}
 
-					const float absSlant = fabsf(rootSlantFactor);
-					m_appliedRadialRotation = m_parentNode->m_appliedRadialRotation + (bMaintainGap ? scaledCenterAngle : -scaledCenterAngle) * axisSign;
-					const float localRadialAngle = orientedAngle - radialAngleScale;
-					const float cosLocalRadial = cosf(localRadialAngle);
-					const float sinLocalRadial = sinf(localRadialAngle);
-					const float localOffsetMag = bPositiveRadialTransform
-						? (innerRadius - cosLocalRadial * m_appliedInnerRadius)
-						: (-(1.0f - cosLocalRadial) * m_appliedInnerRadius);
-					if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(2))
-					{
-						radialPos.x = localOffsetMag;
-					}
-					else
-					{
-						radialPos.z = localOffsetMag;
-					}
-					if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
-					{
-						radialPos.x = sinLocalRadial * m_appliedInnerRadius;
-					}
-					else
-					{
-						radialPos.y = sinLocalRadial * m_appliedInnerRadius;
-					}
-
-					if (bMaintainGap && m_appliedRadialPositionOffset != m_parentNode->m_appliedRadialPositionOffset)
+					if (GetField(EBuildingBlocksBooleanField::InheritRadialShapeWarp)
+						&& m_appliedRadialPositionOffset != prevRadialPositionOffset)
 					{
 						SetDirty(0x100ULL, false);
 					}
@@ -3980,8 +4028,11 @@ void CBuildingBlocks_SceneNode::CalculateTransformTree()
 				else
 				{
 					m_appliedRadialRotation = 0.0f;
+					m_appliedRadialPositionOffset = 0.0f;
 					m_appliedInnerRadius = 0.0f;
 					m_appliedRadialPositionalAngle = 0.0f;
+					m_appliedRadialTransform = 0.0f;
+
 					if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(0))
 					{
 						radialRotAngles.x -= m_parentNode->m_appliedRadialRotation;
@@ -3994,28 +4045,37 @@ void CBuildingBlocks_SceneNode::CalculateTransformTree()
 					{
 						radialRotAngles.z -= m_parentNode->m_appliedRadialRotation;
 					}
+
+					radialPos -= Matrix33::CreateRotationXYZ(radialRotAngles).GetInverted() * scaledPivot;
 				}
 			}
 
-			finalRotation = Quat::CreateRotationXYZ(Ang3(radialRotAngles));
+			finalRotation = Quat::CreateRotationXYZ(radialRotAngles);
 			finalTranslation = radialPos;
 		}
 		else
 		{
-			if (parentRadialTransform != 0.0f && !HasBoolFlag(eInheritTranslation))
+			if (GetField(EBuildingBlocksNumberField::RadialTransformMultiplier) == 0.0f)
 			{
-				if (GetField(EBuildingBlocksNumberField::RadialTransformMultiplier) == 0.0f)
-				{
-					m_appliedRadialRotation = 0.0f;
-					m_appliedInnerRadius = 0.0f;
-					m_appliedRadialPositionalAngle = 0.0f;
-				}
+				m_appliedRadialRotation = 0.0f;
+				m_appliedRadialPositionOffset = 0.0f;
+				m_appliedInnerRadius = 0.0f;
+				m_appliedRadialPositionalAngle = 0.0f;
+				m_appliedRadialTransform = 0.0f;
 			}
 		}
 	}
 	else
 	{
 		m_calculatedPosition = calculatedPos;
+		if (GetField(EBuildingBlocksNumberField::RadialTransformMultiplier) == 0.0f)
+		{
+			m_appliedRadialRotation = 0.0f;
+			m_appliedRadialPositionOffset = 0.0f;
+			m_appliedInnerRadius = 0.0f;
+			m_appliedRadialPositionalAngle = 0.0f;
+			m_appliedRadialTransform = 0.0f;
+		}
 	}
 
 	m_cachedScale = localScale;
@@ -4081,10 +4141,11 @@ void CBuildingBlocks_SceneNode::CalculateTransformTree()
 		EnableUpdatePhase(static_cast<ESceneNodeProcessPhaseId>(0));
 	}
 	m_dirtyFlags |= 0x10ULL;
+	m_pEnvironment->RequestCursorUpdate();
 
 	if (m_pPickableObject != nullptr)
 	{
-		m_pPickableObject->UpdateRadialTransformOffset(m_appliedRadialPositionOffset, true);
+		m_pPickableObject->UpdateRadialTransformOffset(m_appliedRadialPositionalAngle, true);
 	}
 }
 
@@ -4140,7 +4201,7 @@ void CBuildingBlocks_SceneNode::CalculateSize()
 
 	if (m_calculatedSize != m_prevCalculatedSize)
 	{
-		if (m_pEnvironment != nullptr && HasBoolFlag(eRendererActivated) && m_childNode != nullptr)
+		if (m_pRenderer != nullptr && HasBoolFlag(eRendererActivated) && m_childNode != nullptr)
 		{
 			m_childNode->SetDirty(0xCULL, true);
 		}
@@ -4302,26 +4363,19 @@ void CBuildingBlocks_SceneNode::UpdateActiveState()
 		bNewIsActive = (m_parentNode == nullptr) || m_parentNode->HasBoolFlag(eCalculatedIsActive);
 	}
 
-	if (bNewIsActive)
+	if (!bNewIsActive && HasBoolFlag(eCursorOver))
 	{
-		if (!HasBoolFlag(eCalculatedIsActive))
-		{
-			SetBoolFlag(eCalculatedIsActive, true);
-			PerformTriggers(m_rDef->m_interactions.m_onActiveTriggers, m_pEnvironment->GetUserPtr(), nullptr);
-		}
-	}
-	else if (HasBoolFlag(eCalculatedIsActive))
-	{
-		SetBoolFlag(eCalculatedIsActive, false);
-		PerformTriggers(m_rDef->m_interactions.m_onInactiveTriggers, GetEnvironment()->GetUserPtr(), nullptr);
+		SetBoolFlag(eCursorOver, false);
+		IBuildingBlocksCanvasEnvironment* const pHostEnvironment = m_pProxyEnvironment != nullptr ? m_pProxyEnvironment : m_pEnvironment;
+		PerformTriggers(m_rDef->m_interactions.m_onRollOff, pHostEnvironment->GetHostPtr(), nullptr);
 
-		if (CBuildingBlocks_TooltipPolicy* pTooltipPolicy = QueryPolicy<CBuildingBlocks_TooltipPolicy>())
+		if (CBuildingBlocks_TooltipPolicy* const pTooltipPolicy = QueryPolicy<CBuildingBlocks_TooltipPolicy>())
 		{
-			pTooltipPolicy->Deactivate();
+			pTooltipPolicy->SetCursorOver(false);
 		}
 
-		RemoveTag(gEnv->pTagManager->GetTag("30ee7cce-03df-4f72-b25d-8365d12900eb"));
-		RemoveTag(gEnv->pTagManager->GetTag("b567faeb-8da9-4d5f-a220-369531071389"));
+		RemoveTag(gEnv->pTagDatabase->GetTagFromGUID("30ee7cce-03df-4f72-b25d-8365d12900eb"));
+		RemoveTag(gEnv->pTagDatabase->GetTagFromGUID("b567faeb-8da9-4d5f-a220-369531071389"));
 	}
 
 	if (HasBoolFlag(eCalculatedIsActive))
@@ -4342,7 +4396,7 @@ void CBuildingBlocks_SceneNode::UpdateActiveState()
 		{
 			if (m_inputEventObject != nullptr)
 			{
-				m_inputEventObject->Disable();
+				m_inputEventObject->SetParent(nullptr);
 			}
 			m_pEnvironment->RemoveNodeFromFocusChain(*this);
 		}
@@ -4690,25 +4744,21 @@ void CBuildingBlocks_SceneNode::SetCulled(bool bCulled)
 {
 	if (bCulled)
 	{
-		if (HasBoolFlag(eHasBeenNodeCulled))
+		if (m_rDef->UsesNodeCulling() && !HasBoolFlag(ePreCulled | eHasBeenNodeCulled))
 		{
-			return;
-		}
-		SetBoolFlag(eHasBeenNodeCulled, true);
-
-		if (m_pRenderer != nullptr && HasBoolFlag(eRendererActivated))
-		{
-			DeactivateRenderer();
-			UnregisterRenderer();
-			m_pEnvironment->GetJobManager().AddJob(
-				this,
+			m_pEnvironment->GetJobManager()->AddJob(
+				*this,
 				[this]() -> void
 				{
 					CullChildrenNodes();
 				});
+			SetBoolFlag(eHasBeenNodeCulled, true);
 		}
-		else
+
+		if (HasBoolFlag(eRendererActivated))
 		{
+			CIG_PROFILE_SCOPE_ENTITY("RendererDeactivate", GetProxyEnvironment()->GetHostProfileHandle(), "%s", m_rDef->m_name.c_str());
+
 			std::vector<CBuildingBlocks_SceneNode*, TempAllocator<CBuildingBlocks_SceneNode*>> renderableChildren;
 			ForEachChild(
 				[&renderableChildren](CBuildingBlocks_SceneNode* pChild) -> bool
@@ -4726,51 +4776,63 @@ void CBuildingBlocks_SceneNode::SetCulled(bool bCulled)
 				++it)
 			{
 				CBuildingBlocks_SceneNode* const pChild = *it;
-				if (pChild->HasBoolFlag(eRendererActivated))
+				if (pChild != nullptr)
 				{
-					pChild->DeactivateRenderer();
-				}
-				if (pChild->HasBoolFlag(eRendererRegistered))
-				{
-					pChild->UnregisterRenderer();
+					pChild->SetCulled(HasBoolFlag(eAllowCulling));
 				}
 			}
 
-			SetDirty(0x20ULL, true);
+			DeactivateRenderer();
 		}
 	}
 	else
 	{
-		if (!HasBoolFlag(eHasBeenNodeCulled))
+		if (m_rDef->UsesNodeCulling() && HasBoolFlag(ePreCulled | eHasBeenNodeCulled))
 		{
-			return;
-		}
-		SetBoolFlag(eHasBeenNodeCulled, false);
-
-		if (m_pRenderer != nullptr && !HasBoolFlag(eRendererRegistered))
-		{
-			RegisterRenderer();
-			ActivateRenderer();
-			SetDirty(0x20ULL, false);
-			m_pEnvironment->GetJobManager().AddJob(
-				this,
+			SetBoolFlag(ePreCulled | eHasBeenNodeCulled, false);
+			m_pEnvironment->GetJobManager()->AddJob(
+				*this,
 				[this]() -> void
 				{
 					UncullChildrenNodes();
 				});
 		}
-		else
+
+		if (HasBoolFlag(eRendererActivated))
 		{
-			ForEachChild(
-				[](CBuildingBlocks_SceneNode* pChild) -> bool
+			return;
+		}
+
+		CIG_PROFILE_SCOPE_ENTITY("RendererActivate", GetProxyEnvironment()->GetHostProfileHandle(), "%s", m_rDef->m_name.c_str());
+
+		RegisterRenderer();
+		ActivateRenderer();
+
+		ForEachChild(
+			[](CBuildingBlocks_SceneNode* pChild) -> bool
+			{
+				if (pChild->m_pRenderer != nullptr && (pChild->m_updatePhaseEnabledFlags & 2) == 0)
 				{
-					if (pChild->m_pRenderer != nullptr && (pChild->m_updatePhaseEnabledFlags & 2) == 0)
-					{
-						pChild->SetCulled(pChild->ShouldBeCulled());
-					}
-					return true;
-				},
-				true);
+					pChild->SetCulled(pChild->ShouldBeCulled());
+				}
+				return true;
+			},
+			true);
+
+		if (m_pRenderer != nullptr)
+		{
+			SetDirty(m_reactivateDirtyFlags | GetDirtyFlagsWhenActivated(), false);
+			const uint16 prepareFlags = GetProcessPreparePhaseFlagsWhenActivated();
+			if (prepareFlags != 0)
+			{
+				RequestProcessPreparePhase(prepareFlags);
+			}
+			m_reactivateDirtyFlags = 0;
+			OnPrepareUpdatePreStyle();
+			UpdateStyles();
+			OnPrepareUpdatePostStyle(false);
+			m_pRenderer->PrepareUpdate();
+			UpdateImpl();
 		}
 	}
 }
@@ -4820,15 +4882,31 @@ void CBuildingBlocks_SceneNode::PreDelete()
 
 void CBuildingBlocks_SceneNode::ProcessLayoutPolicy(uint8 autoSizeComputePass)
 {
-	if (IBuildingBlocksLayoutPolicy* pLayoutPolicy = GetLayoutPolicy())
+	if (!IsDirty(0x400ULL))
+	{
+		return;
+	}
+
+	IBuildingBlocksLayoutPolicy* const pLayoutPolicy = GetLayoutPolicy();
+	if (pLayoutPolicy != nullptr)
 	{
 		pLayoutPolicy->ProcessLayout(autoSizeComputePass);
-		if (HasBoolFlag(eCalculatedIsActive))
+	}
+
+	if (GetScrollPolicyAsEnum() == 1)
+	{
+		if (CBuildingBlocks_UnidirectionalScrollerPolicy* const pScrollerPolicy = QueryPolicy<CBuildingBlocks_UnidirectionalScrollerPolicy>())
 		{
-			EnableUpdatePhase(static_cast<ESceneNodeProcessPhaseId>(1));
-			EnableUpdatePhase(static_cast<ESceneNodeProcessPhaseId>(0));
+			IBuildingBlocksScrollPolicy* const pScrollPolicy = pScrollerPolicy;
+			if (pLayoutPolicy == nullptr)
+			{
+				for (CBuildingBlocks_SceneNode* pChild = m_childNode; pChild != nullptr; pChild = pChild->m_siblingNode)
+				{
+					pChild->CalculateSize();
+				}
+			}
+			pScrollPolicy->OnLayoutUpdated();
 		}
-		m_dirtyFlags |= 0x200ULL;
 	}
 }
 
@@ -4869,90 +4947,141 @@ void CBuildingBlocks_SceneNode::PerformTriggers(
 
 void CBuildingBlocks_SceneNode::LinearToRadial(Vec3& rOUT_pos, bool bFlipDirection, float radiusOffset) const
 {
-	const CBuildingBlocks_SceneNode* pRadialRoot = this;
-	while (pRadialRoot != nullptr && !pRadialRoot->GetIsRadialRoot())
-	{
-		pRadialRoot = pRadialRoot->m_parentNode;
-	}
-
-	const EBuildingBlocks_CurvatureAxis::Enum rootCurvatureAxis = GetRootCurvatureAxisAsEnum();
-	const float radialTransform = pRadialRoot->GetField(EBuildingBlocksNumberField::RadialTransformMultiplier);
-	if (radialTransform == 0.0f)
+	if (!GetField(EBuildingBlocksBooleanField::InheritRadialRotation) || !GetField(EBuildingBlocksBooleanField::InheritRadialShapeWarp))
 	{
 		return;
 	}
 
-	const float rootSlantFactor = GetRootConicSlantFactor();
-	const Vec3 rootSize = pRadialRoot->m_calculatedSize;
-	const float radiusSign = (radialTransform > 0.0f) ? 1.0f : -1.0f;
+	const EBuildingBlocks_CurvatureAxis::Enum rootCurvatureAxis = GetRootCurvatureAxisAsEnum();
+	const float axisSpan = (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
+		? m_calculatedSize.x
+		: m_calculatedSize.y;
+	const float posDepth = (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(2))
+		? rOUT_pos.x
+		: rOUT_pos.z;
 
-	Vec3 rootTransformScale(1.0f, 1.0f, 1.0f);
-	if (const CBuildingBlocks_SceneNode* pRootParent = pRadialRoot->m_parentNode)
+	float radialTransform = GetField(EBuildingBlocksNumberField::RadialTransformMultiplier);
+	float halfSpanAngle = 0.0f;
+	float baseCenterDepth = 0.0f;
+	float halfAxisSpan = 0.0f;
+	float parentInnerRadius = 0.0f;
+	float radialRadiusSigned = 0.0f;
+
+	if (radialTransform != 0.0f)
 	{
-		if (!pRadialRoot->HasBoolFlag(eIgnoreParentTransform | eInheritScale))
+		const float sizeDepthCoord = (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(2))
+			? m_calculatedSize.x
+			: m_calculatedSize.z;
+		const float depthOffset = (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(2))
+			? m_postTransformSizeOffset.x
+			: m_postTransformSizeOffset.z;
+		const float depthRatio = (sizeDepthCoord > FLT_EPSILON) ? (posDepth / sizeDepthCoord) : 0.0f;
+		parentInnerRadius = m_appliedInnerRadius;
+		const float adjustedDepth = posDepth - depthOffset * depthRatio;
+
+		if (radialTransform <= 0.0f)
 		{
-			rootTransformScale = pRootParent->m_cachedScale;
+			radialRadiusSigned = (parentInnerRadius - adjustedDepth) - radiusOffset;
+			baseCenterDepth = parentInnerRadius;
+		}
+		else
+		{
+			radialRadiusSigned = adjustedDepth + parentInnerRadius + radiusOffset;
+			baseCenterDepth = (((1.0f - depthRatio) * depthOffset) + posDepth + radiusOffset) - radialRadiusSigned;
+		}
+
+		halfAxisSpan = axisSpan * 0.5f;
+		halfSpanAngle = fabsf(radialTransform) * -gf_PI;
+	}
+	else if (m_parentNode != nullptr)
+	{
+		radialTransform = m_parentNode->m_appliedRadialTransform;
+		const float nodeDepthPos = (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(2))
+			? m_calculatedPosition.x
+			: m_calculatedPosition.z;
+		parentInnerRadius = m_parentNode->m_appliedInnerRadius;
+		const float nodeAngle = m_appliedRadialPositionalAngle;
+		halfSpanAngle = nodeAngle;
+
+		if (radialTransform <= 0.0f)
+		{
+			radialRadiusSigned = (parentInnerRadius - nodeDepthPos) - posDepth;
+			const float invAngle = -gf_PI - nodeAngle;
+			const float negRadius = -(radialRadiusSigned + posDepth);
+			baseCenterDepth = cosf(invAngle) * negRadius;
+			halfAxisSpan = sinf(invAngle) * negRadius;
+		}
+		else
+		{
+			radialRadiusSigned = nodeDepthPos + parentInnerRadius + posDepth;
+			const float negRadius = -(radialRadiusSigned - posDepth);
+			baseCenterDepth = cosf(nodeAngle) * negRadius;
+			halfAxisSpan = sinf(nodeAngle) * negRadius;
 		}
 	}
 
-	const float scaledRootWidth = rootSize.x * rootTransformScale.x;
-	const float scaledRootHeight = rootSize.y * rootTransformScale.y;
-	const float basePosY = rOUT_pos.y + radiusOffset * radiusSign;
-	const float safeWidth = (scaledRootWidth > FLT_EPSILON) ? scaledRootWidth : 1.0f;
-	const float halfSpanAngle = -gf_PI * radialTransform;
-	const float fullSpanAngle = fabsf(halfSpanAngle * 2.0f);
-	const float basePosX = bFlipDirection ? (scaledRootWidth - rOUT_pos.x) : rOUT_pos.x;
-	const float posAngle = (basePosX / safeWidth) * fullSpanAngle + halfSpanAngle;
-	const float radialRadius = (radialTransform > 0.0f)
-		? ((scaledRootWidth + rOUT_pos.z) - basePosY)
-		: (rOUT_pos.z + basePosY);
-	const float orientedAngle = (radialTransform > 0.0f) ? posAngle : (-gf_PI - posAngle);
-
-	float slantCos = 1.0f;
-	float slantSin = 0.0f;
-	if (rootSlantFactor != 0.0f)
+	if (radialTransform != 0.0f)
 	{
-		const float slantHalfAngle = fabsf(rootSlantFactor) * gf_PI * 0.5f;
-		slantCos = cosf(slantHalfAngle);
-		slantSin = sinf(slantHalfAngle);
-	}
+		const float axisCoord = (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
+			? rOUT_pos.x
+			: rOUT_pos.y;
+		const float safeAxisSpan = (axisSpan > FLT_EPSILON) ? axisSpan : 1.0f;
+		const float fullSpanAngle = halfSpanAngle * 2.0f;
+		float targetAngle = halfSpanAngle - (axisCoord / safeAxisSpan) * fullSpanAngle;
+		const float safeRadius = (fabsf(radialRadiusSigned) > FLT_EPSILON) ? radialRadiusSigned : 1.0f;
+		const float axisMidPoint = axisSpan * 0.5f;
 
-	Vec3 radialPos(ZERO);
-	if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(0))
-	{
-		radialPos.z = cosf(orientedAngle) * radialRadius + (scaledRootHeight * 0.5f);
-		radialPos.x = sinf(orientedAngle) * radialRadius * radiusSign;
-		if (rootSlantFactor != 0.0f)
+		float gapHeightAngleOffset = 0.0f;
+		if (GetField(EBuildingBlocksBooleanField::MaintainGapLength))
 		{
-			const float slantSpan = (rootSlantFactor < 0.0f) ? (scaledRootHeight - basePosY) : basePosY;
-			radialPos.y = (slantSpan - slantSpan * slantCos) * radiusSign;
-			radialPos.x -= slantSpan * slantSin * ((rootSlantFactor > 0.0f) ? 1.0f : -1.0f);
+			float clampedParentRadius = (fabsf(parentInnerRadius) > FLT_EPSILON) ? parentInnerRadius : 1.0f;
+			if (m_parentNode != nullptr)
+			{
+				const float parentPostOffset = (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(2))
+					? m_parentNode->m_postTransformSizeOffset.x
+					: m_parentNode->m_postTransformSizeOffset.z;
+				const float parentSizeSpan = (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(2))
+					? m_parentNode->m_calculatedSize.x
+					: m_parentNode->m_calculatedSize.z;
+				const float candidateRadius = clampedParentRadius - (parentSizeSpan - parentPostOffset);
+				clampedParentRadius = (fabsf(candidateRadius) > FLT_EPSILON) ? candidateRadius : 1.0f;
+			}
+			gapHeightAngleOffset = std::max(0.0f, (m_adjacentSpacing.z / clampedParentRadius) - (m_adjacentSpacing.z / safeRadius));
+		}
+
+		if (axisCoord > axisMidPoint)
+		{
+			if (bFlipDirection)
+			{
+				targetAngle = (halfSpanAngle - fullSpanAngle) - ((axisSpan - axisCoord) / safeRadius);
+			}
+			targetAngle += gapHeightAngleOffset;
+		}
+
+		if (radialTransform < 0.0f)
+		{
+			targetAngle = -gf_PI - targetAngle;
+		}
+
+		const float outDepth = cosf(targetAngle) * safeRadius + baseCenterDepth;
+		const float outAxis = sinf(targetAngle) * safeRadius + halfAxisSpan;
+		if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(2))
+		{
+			rOUT_pos.x = outDepth;
+		}
+		else
+		{
+			rOUT_pos.z = outDepth;
+		}
+		if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
+		{
+			rOUT_pos.x = outAxis;
+		}
+		else
+		{
+			rOUT_pos.y = outAxis;
 		}
 	}
-	else if (rootCurvatureAxis == static_cast<EBuildingBlocks_CurvatureAxis::Enum>(1))
-	{
-		radialPos.z = cosf(orientedAngle) * radialRadius + (scaledRootWidth * 0.5f);
-		radialPos.y = sinf(orientedAngle) * radialRadius * radiusSign;
-		if (rootSlantFactor != 0.0f)
-		{
-			const float slantSpan = (rootSlantFactor < 0.0f) ? (scaledRootWidth - basePosX) : basePosX;
-			radialPos.x = slantSpan - slantSpan * slantCos;
-			radialPos.z += slantSpan * slantSin * ((rootSlantFactor > 0.0f) ? 1.0f : -1.0f);
-		}
-	}
-	else
-	{
-		radialPos.x = cosf(orientedAngle) * radialRadius + (scaledRootWidth * 0.5f);
-		radialPos.y = sinf(orientedAngle) * radialRadius * radiusSign;
-		if (rootSlantFactor != 0.0f)
-		{
-			const float slantSpan = (rootSlantFactor < 0.0f) ? (scaledRootHeight - basePosY) : basePosY;
-			radialPos.y = slantSpan - slantSpan * slantCos;
-			radialPos.z = slantSpan * slantSin * ((rootSlantFactor > 0.0f) ? 1.0f : -1.0f);
-		}
-	}
-
-	rOUT_pos = radialPos;
 }
 
 bool CBuildingBlocks_SceneNode::IsDirty(uint64 flags) const
@@ -7459,11 +7588,7 @@ void CBuildingBlocks_SceneNode::ApplySizingBehavior(Vec3& rOUT_size) const
 
 	if (widthBehavior == EBuildingBlocks_SizeBehavior::PercentOfX)
 	{
-		cigHandleDataAssertDynamicMessageImpl(
-			Development_GetAssetName(),
-			EDevTeam::UITech,
-			"widthBehavior != EBuildingBlocks_SizeBehavior::PercentOfX;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_SceneNode.cpp:5557;[BuildingBlocks] %s - Width behavior must not be percent of X",
-			GetName());
+		CRY_ASSERT_DATA(Development_GetAssetName(), EDevTeam::UITech, false, "[BuildingBlocks] %s - Width behavior must not be percent of X", GetName());
 	}
 	else if (widthBehavior == EBuildingBlocks_SizeBehavior::PercentOfY)
 	{
@@ -7476,11 +7601,7 @@ void CBuildingBlocks_SceneNode::ApplySizingBehavior(Vec3& rOUT_size) const
 
 	if (heightBehavior == EBuildingBlocks_SizeBehavior::PercentOfY)
 	{
-		cigHandleDataAssertDynamicMessageImpl(
-			Development_GetAssetName(),
-			EDevTeam::UITech,
-			"heightBehavior != EBuildingBlocks_SizeBehavior::PercentOfY;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_SceneNode.cpp:5560;[BuildingBlocks] %s - Height behavior must not be percent of Y",
-			GetName());
+		CRY_ASSERT_DATA(Development_GetAssetName(), EDevTeam::UITech, false, "[BuildingBlocks] %s - Height behavior must not be percent of Y", GetName());
 	}
 	else if (heightBehavior == EBuildingBlocks_SizeBehavior::PercentOfX)
 	{
@@ -7493,11 +7614,7 @@ void CBuildingBlocks_SceneNode::ApplySizingBehavior(Vec3& rOUT_size) const
 
 	if (depthBehavior == EBuildingBlocks_SizeBehavior::PercentOfZ)
 	{
-		cigHandleDataAssertDynamicMessageImpl(
-			Development_GetAssetName(),
-			EDevTeam::UITech,
-			"depthBehavior != EBuildingBlocks_SizeBehavior::PercentOfZ;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_SceneNode.cpp:5563;[BuildingBlocks] %s - Depth behavior must not be percent of Z",
-			GetName());
+		CRY_ASSERT_DATA(Development_GetAssetName(), EDevTeam::UITech, false, "[BuildingBlocks] %s - Depth behavior must not be percent of Z", GetName());
 	}
 	else if (depthBehavior == EBuildingBlocks_SizeBehavior::PercentOfX)
 	{
@@ -7545,19 +7662,13 @@ uint16 CBuildingBlocks_SceneNode::GetProcessPhaseIndex(ESceneNodeProcessPhaseId 
 	{
 		return m_processPhaseIndex_Conclude;
 	}
-	cigHandleCodeAssertDynamicMessageImpl(
-		"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_SceneNode.cpp:5671;[BuildingBlocks] %s : Not supported",
-		"CBuildingBlocks_SceneNode::GetProcessPhaseIndex");
+	CRY_ASSERT_MESSAGE(false, "[BuildingBlocks] %s : Not supported", "CBuildingBlocks_SceneNode::GetProcessPhaseIndex");
 	return 0xFFFF;
 }
 
 void CBuildingBlocks_SceneNode::SetProcessPhaseIndex(ESceneNodeProcessPhaseId phaseID, size_t index)
 {
-	if (index >= std::numeric_limits<uint16>::max())
-	{
-		cigHandleCodeAssertStaticMessage(
-			"index < std::numeric_limits<TProcessPhaseIndex>::max();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_SceneNode.cpp:5680;");
-	}
+	CRY_ASSERT(index < std::numeric_limits<TProcessPhaseIndex>::max());
 
 	if (phaseID == ESceneNodeProcessPhaseId::Prepare)
 	{
@@ -7569,9 +7680,7 @@ void CBuildingBlocks_SceneNode::SetProcessPhaseIndex(ESceneNodeProcessPhaseId ph
 	}
 	else
 	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_SceneNode.cpp:5690;[BuildingBlocks] %s : Not supported",
-			"CBuildingBlocks_SceneNode::SetProcessPhaseIndex");
+		CRY_ASSERT_MESSAGE(false, "[BuildingBlocks] %s : Not supported", "CBuildingBlocks_SceneNode::SetProcessPhaseIndex");
 	}
 }
 
@@ -8495,9 +8604,7 @@ bool CBuildingBlocks_SceneNode::CursorMove(const Vec2& rCursorPos, bool bRecursi
 	{
 		if (isnan(m_cachedScale.x) || isnan(m_cachedScale.y) || isnan(m_cachedScale.z))
 		{
-			cigHandleCodeAssertDynamicMessageImpl(
-				"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_SceneNode.cpp:6677;Node %s has NaNs as scale",
-				m_rDef->m_name.c_str());
+			CRY_ASSERT_MESSAGE(false, "Node %s has NaNs as scale", m_rDef->m_name.c_str());
 			return false;
 		}
 
@@ -10109,21 +10216,25 @@ void CBuildingBlocks_SceneNode::ResetAllFields()
 	if (const SBuildingBlocks_LayoutPolicyBase* const pLayoutDef = m_rDef->m_layoutPolicy.get())
 	{
 		UpdateIntegerField(EBuildingBlocksIntegerField::LayoutPolicy, static_cast<int64>(pLayoutDef->GetType()));
+		DebugGUI_ApplyFieldModificationReason(static_cast<uint16>(0x70u), static_cast<EFieldModifyReason::Enum>(1));
 	}
 
 	if (const SBuildingBlocks_DropTarget* const pDropTargetDef = m_rDef->m_dropTargetPolicy.get())
 	{
 		UpdateIntegerField(EBuildingBlocksIntegerField::DropTargetPolicy, static_cast<int64>(pDropTargetDef->GetType()));
+		DebugGUI_ApplyFieldModificationReason(static_cast<uint16>(0x5Fu), static_cast<EFieldModifyReason::Enum>(1));
 	}
 
 	if (const SBuildingBlocks_DraggablePolicyBase* const pDraggableDef = m_rDef->m_draggablePolicy.get())
 	{
 		UpdateIntegerField(EBuildingBlocksIntegerField::DraggablePolicy, static_cast<int64>(pDraggableDef->GetType()));
+		DebugGUI_ApplyFieldModificationReason(static_cast<uint16>(0x5Eu), static_cast<EFieldModifyReason::Enum>(1));
 	}
 
 	if (const SBuildingBlocks_ScrollPolicyBase* const pScrollDef = m_rDef->m_scrollPolicy.get())
 	{
 		UpdateIntegerField(EBuildingBlocksIntegerField::ScrollPolicy, static_cast<int64>(pScrollDef->GetType()));
+		DebugGUI_ApplyFieldModificationReason(static_cast<uint16>(0x7Bu), static_cast<EFieldModifyReason::Enum>(1));
 	}
 }
 
@@ -10407,117 +10518,243 @@ IPickableObject* CBuildingBlocks_SceneNode::GetPickableObject() const
 
 void CBuildingBlocks_SceneNode::PerformButtonAction(int buttonId, IEntityPtr userPtr, EBuildingBlocks_ActivationButtonAction::Enum buttonAction)
 {
-	const bool isDoubleClick = (buttonAction == EBuildingBlocks_ActivationButtonAction::DoubleClick);
-	if (isDoubleClick && (buttonId != kButtonIdLeft || !m_rDef->m_interactions.m_enableDoubleClick))
+	if (!GetField(static_cast<EBuildingBlocksBooleanField::Enum>(47)))
 	{
 		return;
 	}
 
-	const IBuildingBlocksCanvasEnvironment* const pEnvironment = m_pEnvironment;
-	const uint32 frameId = (gEnv->pRenderer != nullptr) ? gEnv->pRenderer->GetFrameID(false) : 0u;
-	const char* const userName = (userPtr != nullptr) ? userPtr->GetName() : "INVALID";
-	const char* const nodeName = m_rDef->m_name.c_str();
-
-	const DataCoreArray<DataCoreOptional<SBuildingBlocks_TriggerBaseDef>>* pTriggers = nullptr;
-	DataCoreRecordRef<SDCTag> soundTag;
-
-	if (buttonId == kButtonIdLeft)
+	const bool isDoubleClick = (buttonAction == EBuildingBlocks_ActivationButtonAction::DoubleClick);
+	if (g_pCIGUICVars->ui_buildingBlocks.logVerbosity == eBBL_Interactions)
 	{
 		if (isDoubleClick)
 		{
-			if (g_pCIGUICVars->ui_buildingBlocks.logVerbosity >= 2)
+			CryWarning(VALIDATOR_MODULE_UI, VALIDATOR_LOG, "[BuildingBlocks] '%s' : Double click", m_rDef->m_name.c_str());
+		}
+		else
+		{
+			CryWarning(VALIDATOR_MODULE_UI, VALIDATOR_LOG, "[BuildingBlocks] '%s' : Button up", m_rDef->m_name.c_str());
+		}
+	}
+
+	if (buttonId == kButtonIdLeft)
+	{
+		const DataCoreArray<DataCoreOptional<SBuildingBlocks_TriggerBaseDef>>* pTriggers = nullptr;
+		const char* pParamURL = nullptr;
+
+		if (isDoubleClick)
+		{
+			if (IUIAudioComponent* const pAudioService = m_pEnvironment->GetAudioService())
 			{
-				CryWarning(VALIDATOR_MODULE_UI, VALIDATOR_LOG, "[BuildingBlocks] '%s' : Double click", nodeName);
-			}
-			soundTag = GetLeftDoubleClickSoundTag();
-			if (g_pCIGUICVars->ui_buildingBlocks.logVerbosity >= 2)
-			{
-				const char* const soundName = (soundTag.GetRootStruct() != nullptr) ? soundTag.GetName().c_str() : "NONE";
-				CryWarning(VALIDATOR_MODULE_UI, VALIDATOR_LOG, "[BuildingBlocks] Frame [%u] - User [%s] - Node: [%s] - LeftDoubleclickSound [%s]", frameId, userName, nodeName, soundName);
+				DataCoreRecordRef<SDCTag> soundTag;
+				if (m_rDef->m_interactions.m_leftDoubleClickSoundTag.GetRootStruct() != nullptr)
+				{
+					soundTag = m_rDef->m_interactions.m_leftDoubleClickSoundTag;
+				}
+				else if (const SBuildingBlocks_CanvasDef* const pCanvasDef = m_pEnvironment->GetCanvasDef())
+				{
+					if (pCanvasDef->m_defaultLeftDoubleClickSoundTag.GetRootStruct() != nullptr)
+					{
+						soundTag = pCanvasDef->m_defaultLeftDoubleClickSoundTag;
+					}
+				}
+				if (const SDCTag* const pSoundTagStruct = soundTag.GetRootStruct())
+				{
+					if (g_pCIGUICVars->ui_buildingBlocks.logVerbosity == eBBL_UIAudioCalls)
+					{
+						const CryStringT<char> fullName = gEnv->pTagDatabase->GetTagFullName(pSoundTagStruct->tag);
+						const char* const pUserName = userPtr->GetName();
+						const uint32 frameId = gEnv->pRenderer->GetFrameID(false);
+						CryWarning(
+							VALIDATOR_MODULE_UI,
+							VALIDATOR_LOG,
+							"[BuildingBlocks] Frame [%u] - User [%s] - Node: [%s] - LeftDoubleclickSound [%s]",
+							frameId,
+							pUserName,
+							m_rDef->m_name.c_str(),
+							fullName.c_str());
+					}
+					pAudioService->TriggerEvent(pSoundTagStruct->tag);
+				}
 			}
 			pTriggers = &m_rDef->m_interactions.m_onLeftDoubleClick;
 		}
 		else if (buttonAction == static_cast<EBuildingBlocks_ActivationButtonAction::Enum>(0))
 		{
-			if (g_pCIGUICVars->ui_buildingBlocks.logVerbosity >= 2)
+			if (IUIAudioComponent* const pAudioService = m_pEnvironment->GetAudioService())
 			{
-				CryWarning(VALIDATOR_MODULE_UI, VALIDATOR_LOG, "[BuildingBlocks] '%s' : Button up", nodeName);
-			}
-			soundTag = GetLeftClickSoundTag();
-			if (g_pCIGUICVars->ui_buildingBlocks.logVerbosity >= 2)
-			{
-				const char* const soundName = (soundTag.GetRootStruct() != nullptr) ? soundTag.GetName().c_str() : "NONE";
-				CryWarning(VALIDATOR_MODULE_UI, VALIDATOR_LOG, "[BuildingBlocks] Frame [%u] - User [%s] - Node: [%s] - LeftClickSound [%s]", frameId, userName, nodeName, soundName);
+				DataCoreRecordRef<SDCTag> soundTag;
+				if (m_rDef->m_interactions.m_leftClickSoundTag.GetRootStruct() != nullptr)
+				{
+					soundTag = m_rDef->m_interactions.m_leftClickSoundTag;
+				}
+				else if (const SBuildingBlocks_CanvasDef* const pCanvasDef = m_pEnvironment->GetCanvasDef())
+				{
+					if (pCanvasDef->m_defaultLeftClickSoundTag.GetRootStruct() != nullptr)
+					{
+						soundTag = pCanvasDef->m_defaultLeftClickSoundTag;
+					}
+				}
+				if (const SDCTag* const pSoundTagStruct = soundTag.GetRootStruct())
+				{
+					if (g_pCIGUICVars->ui_buildingBlocks.logVerbosity == eBBL_UIAudioCalls)
+					{
+						const CryStringT<char> fullName = gEnv->pTagDatabase->GetTagFullName(pSoundTagStruct->tag);
+						const char* const pUserName = userPtr->GetName();
+						const uint32 frameId = gEnv->pRenderer->GetFrameID(false);
+						CryWarning(
+							VALIDATOR_MODULE_UI,
+							VALIDATOR_LOG,
+							"[BuildingBlocks] Frame [%u] - User [%s] - Node: [%s] - LeftClickSound [%s]",
+							frameId,
+							pUserName,
+							m_rDef->m_name.c_str(),
+							fullName.c_str());
+					}
+					pAudioService->TriggerEvent(pSoundTagStruct->tag);
+				}
 			}
 			pTriggers = &m_rDef->m_interactions.m_onLeftClick;
+			pParamURL = GetField(EBuildingBlocksStringField::InteractionsOnLeftClickTriggerURL0).c_str();
 		}
 		else
 		{
 			pTriggers = &m_rDef->m_interactions.m_onLeftDown;
 		}
-	}
-	else if (buttonId == kButtonIdRight)
-	{
-		if (const CBuildingBlocks_ContextMenuPolicy* const pContextMenuPolicy = QueryPolicy<CBuildingBlocks_ContextMenuPolicy>())
-		{
-			CryWarning(VALIDATOR_MODULE_UI, VALIDATOR_LOG, "[BuildingBlocks] %s : Context Menu Policy is set, EMouseButtonID::Right interactions will be ignored", Development_GetAssetName());
-			if (IBuildingBlocksContextMenuEnvironment* const pContextMenuEnv = m_pEnvironment->GetContextMenuEnvironment())
-			{
-				if (const SBuildingBlocks_ContextMenuPolicyDef* const pContextMenuDef = m_rDef->m_contextMenuPolicy.get())
-				{
-					const Vec3 localCenter = (m_calculatedSize * 0.5f) - (m_calculatedSize * GetPivot());
-					const Vec3 entitySpacePoint = CreateTransform().TransformPoint(localCenter);
-					Vec3d worldPoint(entitySpacePoint);
-					if (const IEntityPtr hostPtr = m_pEnvironment->GetHostPtr())
-					{
-						worldPoint = hostPtr->GetWorldTM().TransformPoint(Vec3d(entitySpacePoint));
-					}
-					const CBindingsURL menuNamespace = pContextMenuDef->m_namespace.empty()
-						? m_namespaceURL
-						: CBindingsURL(m_namespaceURL, pContextMenuDef->m_namespace.c_str());
-					pContextMenuEnv->QueueContextMenu(*pContextMenuDef, menuNamespace, pContextMenuEnv->GetBindingsConsumerPtr(), userPtr, worldPoint);
-				}
-			}
-			return;
-		}
 
-		if (buttonAction == static_cast<EBuildingBlocks_ActivationButtonAction::Enum>(0))
+		PerformTriggers(*pTriggers, userPtr, pParamURL);
+
+		if (m_selectionActivationEvent == buttonAction
+			&& m_elementIndex != 0xFFFF
+			&& m_selectedIndexURL.IsValid())
 		{
-			soundTag = GetRightClickSoundTag();
-			if (g_pCIGUICVars->ui_buildingBlocks.logVerbosity >= 2)
+			if (IBindingsVariableService* const pVariableService = m_pEnvironment->GetVariableService())
 			{
-				const char* const soundName = (soundTag.GetRootStruct() != nullptr) ? soundTag.GetName().c_str() : "NONE";
-				CryWarning(VALIDATOR_MODULE_UI, VALIDATOR_LOG, "[BuildingBlocks] Frame [%u] - User [%s] - Node: [%s] - RightClickSound [%s]", frameId, userName, nodeName, soundName);
+				pVariableService->RequestModifyVariable(m_selectedIndexURL, userPtr, static_cast<int64>(m_elementIndex), true);
 			}
-			pTriggers = &m_rDef->m_interactions.m_onRightClick;
 		}
+		return;
 	}
-	else
+
+	if (buttonId != kButtonIdRight)
 	{
 		return;
 	}
 
-	if (soundTag.GetRootStruct() != nullptr)
+	if (const SBuildingBlocks_ContextMenuPolicyDef* const pContextMenuDef = m_rDef->m_contextMenuPolicy.get())
 	{
-		TriggerAudioEvent(soundTag);
+		if (m_rDef->m_interactions.m_onRightClick.m_Count != 0)
+		{
+			CIG_TRACE(
+				eSeverity_Warning,
+				CIG_TRACE_TAGS(eTT_UI),
+				"BuildingBlocks Trigger Ignored",
+				"[BuildingBlocks] %s : Context Menu Policy is set, EMouseButtonID::Right interactions will be ignored",
+				m_rDef->m_name.c_str());
+		}
+
+		if (pContextMenuDef->m_isLocal)
+		{
+			IBuildingBlocksContextMenuEnvironment* const pContextMenuEnv = m_pEnvironment->GetContextMenuEnvironment();
+			pContextMenuEnv->QueueContextMenu(*pContextMenuDef, m_namespaceURL, nullptr, nullptr, Vec3d(0.0, 0.0, 0.0));
+			return;
+		}
+
+		Vec3d mouseWorldIntersect = m_pEnvironment->GetHostPtr()->GetPos();
+		IPickableObject* pPickable = nullptr;
+		bool hasValidPickableSource = true;
+		if (QueryRendererPolicy<SBuildingBlocks_FlashRendererPolicyDef>() != nullptr)
+		{
+			if (IBuildingBlocksFlashService* const pFlashService = m_pEnvironment->GetFlashService())
+			{
+				pPickable = pFlashService->GetPickableObject();
+			}
+			else
+			{
+				hasValidPickableSource = false;
+			}
+		}
+		else
+		{
+			pPickable = m_pPickableObject.get();
+		}
+
+		if (hasValidPickableSource)
+		{
+			while (pPickable != nullptr)
+			{
+				if (pPickable->Is3D())
+				{
+					if (IPickableObject* const pParentPickable = pPickable->GetParent())
+					{
+						if (pParentPickable == g_pCIGUI->GetInputFocusManager().GetRootPickableObject())
+						{
+							mouseWorldIntersect = pPickable->GetLastIntersect();
+							break;
+						}
+					}
+				}
+				pPickable = pPickable->GetParent();
+			}
+		}
+
+		IBuildingBlocksContextMenuEnvironment* const pContextMenuEnv = m_pEnvironment->GetContextMenuEnvironment();
+		g_pCIGUI->RequestOpenExternalContextMenu(
+			*pContextMenuDef,
+			m_namespaceURL,
+			m_pEnvironment->GetHostPtr(),
+			mouseWorldIntersect,
+			pContextMenuEnv->GetBindingsConsumerPtr());
+		return;
 	}
 
-	if (HasBoolFlag(eExclusivelySelected) && m_selectionActivationEvent == buttonAction)
+	CRY_ASSERT_MESSAGE(
+		buttonAction != EBuildingBlocks_ActivationButtonAction::DoubleClick,
+		"[BuildingBlocks] %s : Received a double Right-Click, not currently supported!",
+		m_rDef->m_name.c_str());
+
+	if (IUIAudioComponent* const pAudioService = m_pEnvironment->GetAudioService())
 	{
-		if (IBindingsVariableService* const pVariableService = pEnvironment->GetVariableService())
+		DataCoreRecordRef<SDCTag> soundTag;
+		if (m_rDef->m_interactions.m_rightClickSoundTag.GetRootStruct() != nullptr)
 		{
-			if (pEnvironment->GetExclusiveSelectionURL().IsValid())
+			soundTag = m_rDef->m_interactions.m_rightClickSoundTag;
+		}
+		else if (const SBuildingBlocks_CanvasDef* const pCanvasDef = m_pEnvironment->GetCanvasDef())
+		{
+			if (pCanvasDef->m_defaultRightClickSoundTag.GetRootStruct() != nullptr)
 			{
-				pVariableService->RequestModifyVariable(pEnvironment->GetExclusiveSelectionURL(), userPtr, CryStringT<char>(m_selectedIndexURL.ToString()));
+				soundTag = pCanvasDef->m_defaultRightClickSoundTag;
 			}
+		}
+		if (const SDCTag* const pSoundTagStruct = soundTag.GetRootStruct())
+		{
+			if (g_pCIGUICVars->ui_buildingBlocks.logVerbosity == eBBL_UIAudioCalls)
+			{
+				const CryStringT<char> fullName = gEnv->pTagDatabase->GetTagFullName(pSoundTagStruct->tag);
+				const char* const pUserName = userPtr->GetName();
+				const uint32 frameId = gEnv->pRenderer->GetFrameID(false);
+				CryWarning(
+					VALIDATOR_MODULE_UI,
+					VALIDATOR_LOG,
+					"[BuildingBlocks] Frame [%u] - User [%s] - Node: [%s] - RightClickSound [%s]",
+					frameId,
+					pUserName,
+					m_rDef->m_name.c_str(),
+					fullName.c_str());
+			}
+			pAudioService->TriggerEvent(pSoundTagStruct->tag);
 		}
 	}
 
-	if (pTriggers != nullptr)
+	if (m_elementIndex != 0xFFFF && m_selectedIndexURL.IsValid())
 	{
-		const CryStringT<char>& rParamURL = GetField(EBuildingBlocksStringField::InteractionsOnLeftClickTriggerURL0);
-		PerformTriggers(*pTriggers, userPtr, rParamURL.empty() ? nullptr : rParamURL.c_str());
+		if (IBindingsVariableService* const pVariableService = m_pEnvironment->GetVariableService())
+		{
+			pVariableService->RequestModifyVariable(m_selectedIndexURL, userPtr, static_cast<int64>(m_elementIndex), true);
+		}
 	}
+
+	PerformTriggers(m_rDef->m_interactions.m_onRightClick, userPtr, nullptr);
 }
 
 float CBuildingBlocks_SceneNode::CalculateOverflowAlpha(const Vec3& rLocalPos, const Quat& rLocalRot) const
@@ -10525,80 +10762,96 @@ float CBuildingBlocks_SceneNode::CalculateOverflowAlpha(const Vec3& rLocalPos, c
 	float overflowAlpha = m_overflowFadeMultiplier;
 	Vec3 relativePos = rLocalPos;
 	Quat relativeRot = rLocalRot;
-	Vec3 relativeScale = m_cachedScale;
 
-	for (const CBuildingBlocks_SceneNode* pCurrent = this;
-		pCurrent != nullptr && pCurrent->HasBoolFlag(eInheritAlpha) && pCurrent->m_parentNode != nullptr;
-		pCurrent = pCurrent->m_parentNode)
+	float xFade = 1.0f;
+	float yFade = 1.0f;
+	float zFade = 1.0f;
+
+	const CBuildingBlocks_SceneNode* pCurrent = this;
+	const CBuildingBlocks_SceneNode* pAncestor = m_parentNode;
+	while (pAncestor != nullptr && pCurrent->HasBoolFlag(eInheritAlpha))
 	{
-		const CBuildingBlocks_SceneNode* const pParent = pCurrent->m_parentNode;
-		relativePos = pCurrent->m_cachedTranslation + (pCurrent->m_cachedRotation * (relativePos.CompMul(pCurrent->m_cachedScale)));
-		relativeRot = pCurrent->m_cachedRotation * relativeRot;
-		relativeScale = relativeScale.CompMul(pParent->m_cachedScale);
-
-		const CBuildingBlocks_OverflowPolicy* const pOverflowPolicy = pParent->QueryPolicy<CBuildingBlocks_OverflowPolicy>();
-		if (pOverflowPolicy == nullptr || static_cast<uint8>(pOverflowPolicy->GetOverflowBehavior()) != 2u)
+		if (const CBuildingBlocks_OverflowPolicy* const pOverflowPolicy = pAncestor->QueryPolicy<CBuildingBlocks_OverflowPolicy>())
 		{
-			continue;
+			const int overflowBehavior = static_cast<int>(pOverflowPolicy->GetOverflowBehavior());
+			if (overflowBehavior != 0)
+			{
+				const AABB localBBox = GetRelativeBoundingBox(relativePos, relativeRot);
+				const Vec3 boxSize = (localBBox.min.x <= localBBox.max.x)
+					? (localBBox.max - localBBox.min)
+					: Vec3(ZERO);
+
+				const Vec3 ancestorFullSize = pAncestor->m_calculatedSize;
+				const Vec3 ancestorContentSize = pAncestor->m_contentSize;
+				const SBuildingBlocks_BoxData ancestorPadding = pAncestor->GetPaddingValues();
+				const CBuildingBlocks_BorderPolicy* const pAncestorBorder = pAncestor->QueryPolicy<CBuildingBlocks_BorderPolicy>();
+				const Vec4 ancestorBorders = (pAncestorBorder != nullptr) ? pAncestorBorder->GetBorderWidths() : Vec4(ZERO);
+
+				const bool bOverflowX = (localBBox.min.x > ancestorFullSize.x) || (localBBox.max.x < 0.0f);
+				const bool bOverflowY = (localBBox.min.y > ancestorFullSize.y) || (localBBox.max.y < 0.0f);
+				const bool bOverflowZ = (ancestorFullSize.z > 0.0f) && ((localBBox.min.z > ancestorFullSize.z) || (localBBox.max.z < 0.0f));
+
+				const bool bFadeBehavior = (overflowBehavior == 1) || (overflowBehavior == 3);
+				if (bOverflowX || bOverflowY || bOverflowZ)
+				{
+					if (!bFadeBehavior)
+					{
+						xFade = 0.0f;
+						yFade = 0.0f;
+						zFade = 0.0f;
+					}
+					else
+					{
+						if (pAncestor->GetField(EBuildingBlocksBooleanField::FadeXAxis) && bOverflowX)
+						{
+							xFade = 0.0f;
+						}
+						if (pAncestor->GetField(EBuildingBlocksBooleanField::FadeYAxis) && bOverflowY)
+						{
+							yFade = 0.0f;
+						}
+						if (pAncestor->GetField(EBuildingBlocksBooleanField::FadeZAxis) && bOverflowZ)
+						{
+							zFade = 0.0f;
+						}
+					}
+				}
+				else if (bFadeBehavior)
+				{
+					const float distLeftX = localBBox.min.x - (ancestorBorders.w + ancestorPadding.m_left);
+					const float distTopY = localBBox.min.y - (ancestorBorders.x + ancestorPadding.m_top);
+					const float distFrontZ = localBBox.min.z - ancestorPadding.m_front;
+
+					const float threshX = fabsf(pAncestor->GetField(EBuildingBlocksNumberField::OverflowWidthFadeThreshold) * ancestorContentSize.x * 0.5f);
+					const float threshY = fabsf(pAncestor->GetField(EBuildingBlocksNumberField::OverflowHeightFadeThreshold) * ancestorContentSize.y * 0.5f);
+					const float threshZ = fabsf(pAncestor->GetField(EBuildingBlocksNumberField::OverflowDepthFadeThreshold) * ancestorContentSize.z * 0.5f);
+
+					if (pAncestor->GetField(EBuildingBlocksBooleanField::FadeXAxis) && boxSize.x > FLT_EPSILON && distLeftX < threshX)
+					{
+						const float ratioX = (boxSize.x + distLeftX) / (boxSize.x + threshX);
+						xFade *= std::max(0.0f, ratioX);
+					}
+					if (pAncestor->GetField(EBuildingBlocksBooleanField::FadeYAxis) && boxSize.y > FLT_EPSILON && distTopY < threshY)
+					{
+						const float ratioY = (boxSize.y + distTopY) / (boxSize.y + threshY);
+						yFade *= std::max(0.0f, ratioY);
+					}
+					if (pAncestor->GetField(EBuildingBlocksBooleanField::FadeZAxis) && ancestorFullSize.z > 0.0f && boxSize.z > FLT_EPSILON && threshZ > FLT_EPSILON && distFrontZ < threshZ)
+					{
+						const float ratioZ = distFrontZ / threshZ;
+						zFade *= std::max(0.0f, ratioZ);
+					}
+				}
+
+				overflowAlpha = std::min(zFade, std::min(xFade, yFade));
+				break;
+			}
 		}
 
-		const Vec3 parentSize = pParent->GetLocalSize();
-		const Vec3 parentPivot = pParent->GetPivot();
-		const SBuildingBlocks_BoxData parentPadding = pParent->GetPaddingValues();
-		const Vec4 parentBorders = pParent->GetBorderWidths();
-
-		const Matrix33 rotMat(relativeRot);
-		const Vec3 halfExtents = m_calculatedSize.CompMul(relativeScale) * 0.5f;
-		const float extentX = (fabsf(rotMat.m00) * halfExtents.x) + (fabsf(rotMat.m01) * halfExtents.y) + (fabsf(rotMat.m02) * halfExtents.z);
-		const float extentY = (fabsf(rotMat.m10) * halfExtents.x) + (fabsf(rotMat.m11) * halfExtents.y) + (fabsf(rotMat.m12) * halfExtents.z);
-		const float extentZ = (fabsf(rotMat.m20) * halfExtents.x) + (fabsf(rotMat.m21) * halfExtents.y) + (fabsf(rotMat.m22) * halfExtents.z);
-
-		const Vec3 childPivotOffset = halfExtents.CompMul(Vec3(1.0f, 1.0f, 1.0f) - (GetPivot() * 2.0f));
-		const Vec3 center = relativePos + (rotMat * childPivotOffset);
-
-		const float minX = (-parentSize.x * parentPivot.x) + parentPadding.m_left + parentBorders.w;
-		const float maxX = (parentSize.x * (1.0f - parentPivot.x)) - parentPadding.m_right - parentBorders.y;
-		const float minY = (-parentSize.y * parentPivot.y) + parentPadding.m_top + parentBorders.x;
-		const float maxY = (parentSize.y * (1.0f - parentPivot.y)) - parentPadding.m_bottom - parentBorders.z;
-		const float minZ = (-parentSize.z * parentPivot.z) + parentPadding.m_front;
-		const float maxZ = (parentSize.z * (1.0f - parentPivot.z)) - parentPadding.m_back;
-
-		const bool axisEnabled[3] =
-		{
-			pParent->GetField(EBuildingBlocksBooleanField::FadeXAxis),
-			pParent->GetField(EBuildingBlocksBooleanField::FadeYAxis),
-			pParent->GetField(EBuildingBlocksBooleanField::FadeZAxis)
-		};
-		const float childMin[3] = { center.x - extentX, center.y - extentY, center.z - extentZ };
-		const float childMax[3] = { center.x + extentX, center.y + extentY, center.z + extentZ };
-		const float boundsMin[3] = { minX, minY, minZ };
-		const float boundsMax[3] = { maxX, maxY, maxZ };
-		const float fadeThreshold[3] =
-		{
-			pParent->GetField(EBuildingBlocksNumberField::OverflowWidthFadeThreshold),
-			pParent->GetField(EBuildingBlocksNumberField::OverflowHeightFadeThreshold),
-			pParent->GetField(EBuildingBlocksNumberField::OverflowDepthFadeThreshold)
-		};
-
-		for (int axis = 0; axis < 3; ++axis)
-		{
-			if (!axisEnabled[axis])
-			{
-				continue;
-			}
-			const float maxOverflow = std::max(boundsMin[axis] - childMin[axis], childMax[axis] - boundsMax[axis]);
-			if (maxOverflow <= 0.0f)
-			{
-				continue;
-			}
-			if (fadeThreshold[axis] <= 0.0f)
-			{
-				overflowAlpha = 0.0f;
-				continue;
-			}
-			const float axisAlpha = std::max(0.0f, std::min(1.0f, 1.0f - (maxOverflow / fadeThreshold[axis])));
-			overflowAlpha *= axisAlpha;
-		}
+		relativeRot = pAncestor->GetRotation(static_cast<ESceneNodeCoordinateSpace>(1)) * relativeRot;
+		relativePos += pAncestor->m_calculatedPosition;
+		pCurrent = pAncestor;
+		pAncestor = pAncestor->m_parentNode;
 	}
 
 	return overflowAlpha;
@@ -10674,60 +10927,82 @@ uint8 CBuildingBlocks_SceneNode::RendererBit(EBuildingBlocks_RendererType::Enum 
 
 void CBuildingBlocks_SceneNode::SetAspectRatio(float aspectRatio)
 {
-	if (aspectRatio <= 0.0f)
-	{
-		return;
-	}
-
 	const SBuildingBlocks_CanvasDef& rCanvasDef = m_pEnvironment->GetCanvasDef();
-	Vec2 targetSize(rCanvasDef.m_size.m_x, rCanvasDef.m_size.m_y);
+	float canvasWidth = rCanvasDef.m_size.m_x;
+	float canvasHeight = rCanvasDef.m_size.m_y;
+	int adjustMethod = static_cast<int>(rCanvasDef.m_coordinateMethod);
 
-	switch (static_cast<int>(rCanvasDef.m_coordinateMethod))
+	if (adjustMethod == 3)
 	{
-	case 1:
-		targetSize.x = targetSize.y * aspectRatio;
-		break;
-	case 2:
-		targetSize.y = targetSize.x / aspectRatio;
-		break;
-	case 3:
-	{
-		const float canvasAspect = (targetSize.y > 0.0f) ? (targetSize.x / targetSize.y) : aspectRatio;
-		if (aspectRatio > canvasAspect)
-		{
-			targetSize.x = targetSize.y * aspectRatio;
-		}
-		else
-		{
-			targetSize.y = targetSize.x / aspectRatio;
-		}
-		break;
+		adjustMethod = (1.0f > aspectRatio) ? 2 : 1;
 	}
-	case 4:
-		if (targetSize.x >= targetSize.y)
-		{
-			targetSize.y = targetSize.x / aspectRatio;
-		}
-		else
-		{
-			targetSize.x = targetSize.y * aspectRatio;
-		}
-		break;
-	default:
-		if (const IBuildingBlocksFlashService* const pFlashService = m_pEnvironment->GetFlashService())
-		{
-			const SBuildingBlocks_ViewMetrics& rMetrics = pFlashService->GetViewMetrics();
-			if (rMetrics.m_assetWidth > 0 && rMetrics.m_assetHeight > 0 && rMetrics.m_screenScale > 0.0f)
-			{
-				targetSize.x = static_cast<float>(rMetrics.m_assetWidth) * rMetrics.m_screenScale;
-				targetSize.y = static_cast<float>(rMetrics.m_assetHeight) * rMetrics.m_screenScale;
-			}
-		}
-		break;
+	else if (adjustMethod == 4)
+	{
+		adjustMethod = (canvasHeight > canvasWidth) ? 2 : 1;
 	}
 
-	SetField(EBuildingBlocksNumberField::SizeX, targetSize.x, static_cast<EFieldModifyReason::Enum>(1));
-	SetField(EBuildingBlocksNumberField::SizeY, targetSize.y, static_cast<EFieldModifyReason::Enum>(1));
+	if (adjustMethod == 1)
+	{
+		canvasWidth = aspectRatio * canvasHeight;
+		UpdateNumberField(EBuildingBlocksNumberField::SizeX, canvasWidth);
+		DebugGUI_ApplyFieldModificationReason(255u, static_cast<EFieldModifyReason::Enum>(1));
+	}
+	else if (adjustMethod == 2)
+	{
+		canvasHeight = canvasWidth / aspectRatio;
+		UpdateNumberField(EBuildingBlocksNumberField::SizeY, canvasHeight);
+		DebugGUI_ApplyFieldModificationReason(256u, static_cast<EFieldModifyReason::Enum>(1));
+	}
+
+	if (const IBuildingBlocksFlashService* const pFlashService = GetProxyEnvironment()->GetFlashService())
+	{
+		const SBuildingBlocks_ViewMetrics& rMetrics = pFlashService->GetViewMetrics();
+		float assetWidth = rMetrics.m_assetWidth;
+		float assetHeight = rMetrics.m_assetHeight;
+		const float scaleMultiplier = rMetrics.m_screenScale / 100.0f;
+		if (scaleMultiplier > FLT_EPSILON)
+		{
+			assetWidth /= scaleMultiplier;
+			assetHeight /= scaleMultiplier;
+		}
+
+		float assetAspect = 16.0f / 9.0f;
+		if (assetWidth > 1.0f && assetHeight > 1.0f)
+		{
+			assetAspect = assetWidth / assetHeight;
+		}
+
+		float flashScale = assetHeight / canvasHeight;
+		if (aspectRatio > assetAspect)
+		{
+			flashScale *= (assetAspect / aspectRatio);
+		}
+
+		if (flashScale != 1.0f)
+		{
+			UpdateNumberField(EBuildingBlocksNumberField::ScaleX, flashScale);
+			DebugGUI_ApplyFieldModificationReason(252u, static_cast<EFieldModifyReason::Enum>(1));
+			UpdateNumberField(EBuildingBlocksNumberField::ScaleY, flashScale);
+			DebugGUI_ApplyFieldModificationReason(253u, static_cast<EFieldModifyReason::Enum>(1));
+			UpdateNumberField(EBuildingBlocksNumberField::ScaleZ, flashScale);
+			DebugGUI_ApplyFieldModificationReason(254u, static_cast<EFieldModifyReason::Enum>(1));
+		}
+
+		if (adjustMethod == 0)
+		{
+			const float posX = ((canvasHeight * aspectRatio) - canvasWidth) * (flashScale * 0.5f);
+			UpdateNumberField(EBuildingBlocksNumberField::PosX, posX);
+			DebugGUI_ApplyFieldModificationReason(244u, static_cast<EFieldModifyReason::Enum>(1));
+		}
+
+		if (GetProxyEnvironment()->GetPaintService() != nullptr)
+		{
+			UpdateNumberField(EBuildingBlocksNumberField::SizeX, canvasWidth);
+			DebugGUI_ApplyFieldModificationReason(255u, static_cast<EFieldModifyReason::Enum>(1));
+			UpdateNumberField(EBuildingBlocksNumberField::SizeY, canvasHeight);
+			DebugGUI_ApplyFieldModificationReason(256u, static_cast<EFieldModifyReason::Enum>(1));
+		}
+	}
 }
 
 uint16 CBuildingBlocks_SceneNode::GetInitialElementIndex(uint16 elementIndex) const
@@ -10764,19 +11039,40 @@ void CBuildingBlocks_SceneNode::UncullChildrenNodes()
 {
 	std::vector<CBuildingBlocks_SceneNode*, TempAllocator<CBuildingBlocks_SceneNode*>> widgetStorage;
 
-	for (const SBuildingBlocks_WidgetBaseDef* pChildDef = m_rDef->m_childNode; pChildDef != nullptr; pChildDef = pChildDef->m_siblingNode)
+	for (const SBuildingBlocks_WidgetBaseDef* pChildDef = m_rDef->m_childNode;
+		pChildDef != nullptr;
+		pChildDef = pChildDef->m_siblingNode)
 	{
-		pChildDef->InstantiateRecursive(*m_pEnvironment, this, m_namespaceURL, widgetStorage);
+		if (CBuildingBlocks_SceneNode* const pChildNode = pChildDef->InstantiateRecursive(*m_pEnvironment, this, m_namespaceURL, widgetStorage))
+		{
+			for (CBuildingBlocks_SceneNode* pNode : widgetStorage)
+			{
+				pNode->PostInitialize();
+			}
+
+			pChildNode->SetBoolFlag(eHierarchyChanged, true);
+			pChildNode->RequestProcessPreparePhase(0x40u);
+
+			for (CBuildingBlocks_SceneNode* pNode : widgetStorage)
+			{
+				if (pNode->m_dirtyFlags != 0)
+				{
+					pNode->SetDirty(pNode->m_dirtyFlags, false);
+				}
+			}
+
+			pChildNode->CalculateIsActive();
+		}
 	}
 
 	SBuildingBlocks_WidgetBaseDef::CreateBindingsOperations(*m_pEnvironment, m_namespaceURL, widgetStorage, *this);
 
-	if (!widgetStorage.empty())
+	for (CBuildingBlocks_SceneNode* pNode : widgetStorage)
 	{
-		PropagateAllInteractionStates(nullptr);
-		ApplyStyleDef(false, true);
-		OnUncullChildrenNodes();
+		pNode->PostCreateBindingsOperations();
 	}
+
+	OnUncullChildrenNodes();
 }
 
 ECursor CBuildingBlocks_SceneNode::OnGetHeldCursor() const
@@ -10952,31 +11248,63 @@ void CBuildingBlocks_SceneNode::RemoveWatchedVariables()
 void CBuildingBlocks_SceneNode::EnableCallout(bool bEnable)
 {
 	IBuildingBlocksHighlightEnvironment* const pHighlightEnvironment = m_pEnvironment->GetHighlightEnvironment();
-	if (pHighlightEnvironment == nullptr || HasBoolFlag(eIsCalledOut) == bEnable)
+	if (pHighlightEnvironment == nullptr || bEnable == HasBoolFlag(eIsCalledOut))
 	{
 		return;
 	}
 
 	if (bEnable)
 	{
-		const char* canvasRecordName = "";
+		const char* szDefName = "";
 		if (const SBuildingBlocks_CalloutSettingsDef* const pCalloutSettings = m_rDef->m_calloutSettings.get())
 		{
 			const CryStringT<char>& rCanvasName = pCalloutSettings->m_canvas.GetName();
 			if (rCanvasName.length() >= 22u)
 			{
-				canvasRecordName = rCanvasName.c_str() + 22;
+				szDefName = rCanvasName.c_str() + 22;
 			}
 		}
-		pHighlightEnvironment->SetupHighlightDef(canvasRecordName);
-		EnableHighlight(true);
-		SetBoolFlag(eIsCalledOut, true);
+		pHighlightEnvironment->SetupHighlightDef(szDefName);
 	}
-	else
+
+	if (IBuildingBlocksHighlightEnvironment* const pHighlightEnv = m_pEnvironment->GetHighlightEnvironment())
 	{
-		EnableHighlight(false);
-		SetBoolFlag(eIsCalledOut, false);
+		if (CBuildingBlocks_SceneNode* const pHighlightNode = pHighlightEnv->GetHighlightNode(GetRendererType()))
+		{
+			const CBuildingBlocks_SceneNode* pAncestor = this;
+			while (pAncestor != pHighlightNode)
+			{
+				pAncestor = pAncestor->m_parentNode;
+				if (pAncestor == nullptr)
+				{
+					if (bEnable)
+					{
+						pHighlightNode->SetParent(this);
+						if (pHighlightNode->HasBoolFlag(eCalculatedIsActive))
+						{
+							pHighlightNode->EnableUpdatePhase(static_cast<ESceneNodeProcessPhaseId>(1));
+							pHighlightNode->EnableUpdatePhase(static_cast<ESceneNodeProcessPhaseId>(0));
+						}
+						pHighlightNode->m_dirtyFlags = static_cast<uint64>(-1LL);
+						SetBoolFlag(eIsCalledOut, true);
+						return;
+					}
+					else
+					{
+						pHighlightNode->SetParent(nullptr);
+						SetBoolFlag(eIsCalledOut, false);
+						return;
+					}
+				}
+			}
+		}
+		else
+		{
+			pHighlightEnv->SetInitialCalloutNode(this);
+		}
 	}
+
+	SetBoolFlag(eIsCalledOut, bEnable);
 }
 
 EBuildingBlocks_RendererType::Enum CBuildingBlocks_SceneNode::GetRendererType() const
@@ -10993,18 +11321,51 @@ EBuildingBlocks_RendererType::Enum CBuildingBlocks_SceneNode::GetRendererType() 
 
 void CBuildingBlocks_SceneNode::OnVariableUpdated(const IBindingsVariable& rVariable, const CBindingsURL& rStaticURL)
 {
-	if (m_calloutHighlightActivationVariableURL.IsValid() && rVariable.GetAddress() == m_calloutHighlightActivationVariableURL.GetAddress())
+	if (m_calloutHighlightActivationVariableURL.IsValid()
+		&& rVariable.GetAddress() == m_calloutHighlightActivationVariableURL.GetAddress())
 	{
-		EnableCallout(rVariable.AsBoolean());
+		EnableCallout(Bindings_ConvertVariableToBool(rVariable));
 	}
-
-	for (const SDynamicStartTimeListener& rListener : m_dynamicStartTimeListeners)
+	else if (m_buttonDown == 0 && m_pPicker != nullptr && m_pPicker->m_pMarkerSceneNode != nullptr)
 	{
-		if (rListener.m_dynamicStartTimeURL == rStaticURL)
+		bool bUpdatedPicker = false;
+		Vec2 anchor(ZERO);
+		if (rVariable.GetURL().m_variableID == m_pPicker->m_outputVariableX.m_variableID)
 		{
-			for (IBuildingBlocksAnimationUpdater* const pUpdater : rListener.m_fieldUpdaters)
+			anchor.x = static_cast<float>(rVariable.AsNumber());
+			anchor.y = m_pPicker->m_pMarkerSceneNode->GetField(EBuildingBlocksNumberField::AnchorY);
+			bUpdatedPicker = true;
+		}
+		else if (rVariable.GetURL().m_variableID == m_pPicker->m_outputVariableY.m_variableID)
+		{
+			anchor.x = m_pPicker->m_pMarkerSceneNode->GetField(EBuildingBlocksNumberField::AnchorX);
+			anchor.y = static_cast<float>(rVariable.AsNumber());
+			bUpdatedPicker = true;
+		}
+
+		if (bUpdatedPicker)
+		{
+			if (const SBuildingBlocks_ShapeBase* const pShape = m_rDef->m_interactions.m_boundRestrictionShape.get())
 			{
-				pUpdater->OnVariableUpdated(rVariable);
+				pShape->RestrictCursor(anchor, Development_GetAssetName());
+			}
+			m_pPicker->m_pMarkerSceneNode->UpdateNumberField(EBuildingBlocksNumberField::AnchorX, anchor.x);
+			m_pPicker->m_pMarkerSceneNode->DebugGUI_ApplyFieldModificationReason(0x97u, static_cast<EFieldModifyReason::Enum>(1));
+			m_pPicker->m_pMarkerSceneNode->UpdateNumberField(EBuildingBlocksNumberField::AnchorY, anchor.y);
+			m_pPicker->m_pMarkerSceneNode->DebugGUI_ApplyFieldModificationReason(0x98u, static_cast<EFieldModifyReason::Enum>(1));
+		}
+	}
+	else
+	{
+		for (const SDynamicStartTimeListener& rListener : m_dynamicStartTimeListeners)
+		{
+			if (rListener.m_dynamicStartTimeURL.IsValid()
+				&& rListener.m_dynamicStartTimeURL.GetAddress() == rVariable.GetAddress())
+			{
+				for (IBuildingBlocksAnimationUpdater* const pUpdater : rListener.m_fieldUpdaters)
+				{
+					pUpdater->SetAnimationStartTime(CTimeValue(rVariable.AsInteger()));
+				}
 			}
 		}
 	}

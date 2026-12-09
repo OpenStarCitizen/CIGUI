@@ -98,21 +98,10 @@ public:
 		CBuildingBlocks_TickBoxSceneNode::s_kIntegerFieldUpdaterSettings[EBuildingBlocksIntegerField::TickBoxMode] =
 			SStaticFieldUpdaterSettings(offsetof(CBuildingBlocks_TickBoxSceneNode, m_localTickBoxMode), 0, 0, 0, 0, 0, 0);
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:"
-				"982;Datacore Enums must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Enums must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:983"
-				";Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct "
-				"in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		static std::map<CryStringT<char>, int> booleanWriteModeValues =
 		{
@@ -146,11 +135,7 @@ void CBuildingBlocks_TickBoxSceneNode::OnPostInitialize()
 {
 	if (const SBuildingBlocks_WidgetBaseDef* const pTickDef = m_rTickBoxDef->m_tick.GetPtr())
 	{
-		if (m_pTickSceneNode != nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"m_pTickSceneNode == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_TickBoxSceneNode.cpp:79;");
-		}
+		CRY_ASSERT(m_pTickSceneNode == nullptr);
 		m_pTickSceneNode = m_pEnvironment->CreateNode(
 			*pTickDef,
 			this,
@@ -259,11 +244,7 @@ void CBuildingBlocks_TickBoxSceneNode::OnButtonUp(
 			m_variableURL.m_debugName.c_str());
 	}
 
-	if (static_cast<uint64>(m_localTickBoxMode) > 2uLL)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_localTickBoxMode >= 0 && m_localTickBoxMode < EBuildingBlocks_BooleanWriteMode::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_TickBoxSceneNode.cpp:168;EBuildingBlocks_BooleanWriteMode : Type out of bounds");
-	}
+	CRY_ASSERT_MESSAGE(m_localTickBoxMode >= 0 && m_localTickBoxMode < EBuildingBlocks_BooleanWriteMode::COUNT, "EBuildingBlocks_BooleanWriteMode : Type out of bounds");
 
 	switch (static_cast<EBuildingBlocks_BooleanWriteMode::Enum>(m_localTickBoxMode))
 	{

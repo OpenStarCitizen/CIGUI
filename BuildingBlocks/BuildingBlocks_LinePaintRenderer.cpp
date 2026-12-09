@@ -22,11 +22,7 @@ void CBuildingBlocks_LinePaintRenderer::OnActivate()
 		CryStackStringT<char, 256> name = GetBaseObjectName();
 		name.append("_Line");
 
-		if (m_pPreviewScene == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-		}
+		CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 		const SPaintObjectCreationParams params(
 			name.c_str(),

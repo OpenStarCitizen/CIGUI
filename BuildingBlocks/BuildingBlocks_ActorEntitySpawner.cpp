@@ -35,9 +35,7 @@ bool CBuildingBlocks_ActorEntitySpawner::Spawn(
 	const IEntityClass* const pEntityClass = gEnv->pEntitySystem->GetClassRegistry()->FindClass("defaultLoadoutDummy");
 	if (pEntityClass == nullptr)
 	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ActorEntitySpawner.cpp:72;[BuildingBlocks] Unable to spawn Actor dummy class %s",
-			"defaultLoadoutDummy");
+		CRY_ASSERT_MESSAGE(false, "[BuildingBlocks] Unable to spawn Actor dummy class %s", "defaultLoadoutDummy");
 		CryWarning(VALIDATOR_MODULE_UI, VALIDATOR_WARNING, "[BuildingBlocks] CBuildingBlocks_ActorEntitySpawner : Create failed");
 		return false;
 	}

@@ -67,11 +67,9 @@ void CBuildingBlocksFieldUpdaterBase<T>::SetAnimation(
 template <typename T>
 void CBuildingBlocksFieldUpdaterBase<T>::ResetAnimation()
 {
-	if (!m_animationData.m_keyframeData.empty())
-	{
-		const CTimeValue currentFrameTime = gEnv->pTimer->GetFrameStartTime(m_animationData.m_timescaleIndependent);
-		ResetAnimationImpl(currentFrameTime);
-	}
+	const float timeStepSeconds = static_cast<float>(gEnv->pTimer->GetTimeStep(m_animationData.m_timescaleIndependent).GetSecondsAsDouble());
+	const CTimeValue frameTime(timeStepSeconds);
+	ResetAnimationImpl(frameTime);
 }
 
 template <typename T>

@@ -6,6 +6,7 @@
 #include "BuildingBlocks/BuildingBlocks_Types.h"
 #include "PickableObjects/PickableObjectBase.h"
 #include "PickableObjects/PickableObjectRenderPrimitive.h"
+#include <CryCore/Assert/CigAssert.h>
 #include <CryCore/Containers/CryTag.h>
 #include <CryMath/Cry_Color.h>
 #include <CryMath/Cry_Math.h>
@@ -14,6 +15,7 @@
 #include <ICIGUI/IBuildingBlocksCanvasEnvironment.h>
 #include <ICIGUI/IBuildingBlocksPreviewScene.h>
 #include <ICIGUI/IEntityComponentUIPrimitiveRenderNode.h>
+#include <ICIGUI/RuntimeImageTypes.h>
 #include <algorithm>
 #include <cmath>
 
@@ -75,54 +77,71 @@ CBuildingBlocks_CirclePrimitiveRenderer::~CBuildingBlocks_CirclePrimitiveRendere
 
 void CBuildingBlocks_CirclePrimitiveRenderer::OnActivate()
 {
-	CBuildingBlocks_BasePrimitiveRenderer::OnActivate();
+	CRY_ASSERT_MESSAGE(m_pStrokePrim == nullptr, "[BuildingBlocks] : %s Already created Stroke Primitive", "CBuildingBlocks_CirclePrimitiveRenderer::OnActivate");
+	CRY_ASSERT_MESSAGE(m_pFillPrim == nullptr, "[BuildingBlocks] : %s Already created Fill Primitive", "CBuildingBlocks_CirclePrimitiveRenderer::OnActivate");
 
-	if (m_rSceneNode->GetField(EBuildingBlocksBooleanField::DoFill))
+	const bool includeInGrounding = m_rSceneNode->GetField(EBuildingBlocksBooleanField::IncludeInGroundingEffects);
+	const bool sortViaPivot = m_rSceneNode->DoesSortViaPivot();
+
+	CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
+
+	const CryStringT<char>& materialPath = m_rSceneNode->GetField(EBuildingBlocksStringField::PrimitiveMaterialPath);
+	const char* const resolvedMaterial = materialPath.empty()
+		? m_rPrimitiveService->GetDefaultMaterialName()
+		: materialPath.c_str();
+
+	m_slot = m_rPrimitiveService->AddSlot(
+		resolvedMaterial,
+		m_rSceneNode->m_rDef->m_layer,
+		m_pPreviewScene,
+		m_useUniqueSlot,
+		static_cast<RuntimeImageSource::Enum>(0),
+		0u,
+		sortViaPivot,
+		true);
+
+	m_pStrokePrim = new SPrimitiveRing();
+	if (m_pStrokePrim != nullptr)
 	{
-		if (m_pFillPrim == nullptr)
-		{
-			m_pFillPrim = new SPrimitiveRing();
-		}
-		if (m_pFillPrim != nullptr && IsPrimVisible())
-		{
-			AddPrimToService(m_pFillPrim, m_addedFillToService);
-		}
+		m_pStrokePrim->m_name = m_rSceneNode->m_rDef->m_name.c_str();
+		m_pStrokePrim->SetFlag(4u, includeInGrounding);
 	}
 
-	if (m_rSceneNode->GetField(EBuildingBlocksBooleanField::DoStroke))
+	m_pFillPrim = new SPrimitiveRing();
+	if (m_pFillPrim != nullptr)
 	{
-		if (m_pStrokePrim == nullptr)
-		{
-			m_pStrokePrim = new SPrimitiveRing();
-		}
-		if (m_pStrokePrim != nullptr && IsPrimVisible())
-		{
-			AddPrimToService(m_pStrokePrim, m_addedStrokeToService);
-		}
+		m_pFillPrim->m_name = m_rSceneNode->m_rDef->m_name.c_str();
+		m_pFillPrim->SetFlag(4u, includeInGrounding);
 	}
 }
 
 void CBuildingBlocks_CirclePrimitiveRenderer::OnDeactivate()
 {
+	m_rPrimitiveService->RemoveSlot(m_slot);
+
+	if (m_pStrokePrim != nullptr)
+	{
+		if (m_addedStrokeToService)
+		{
+			m_rPrimitiveService->RemovePrimitive(m_slot, *m_pStrokePrim);
+			m_addedStrokeToService = false;
+		}
+		delete m_pStrokePrim;
+		m_pStrokePrim = nullptr;
+	}
+
+	if (m_pFillPrim != nullptr)
+	{
+		if (m_addedFillToService)
+		{
+			m_rPrimitiveService->RemovePrimitive(m_slot, *m_pFillPrim);
+			m_addedFillToService = false;
+		}
+		delete m_pFillPrim;
+		m_pFillPrim = nullptr;
+	}
+
 	RemovePickable();
-
-	if (m_addedFillToService && m_pFillPrim != nullptr && m_rPrimitiveService != nullptr)
-	{
-		m_rPrimitiveService->RemovePrimitive(m_slot, *m_pFillPrim);
-		m_addedFillToService = false;
-	}
-	delete m_pFillPrim;
-	m_pFillPrim = nullptr;
-
-	if (m_addedStrokeToService && m_pStrokePrim != nullptr && m_rPrimitiveService != nullptr)
-	{
-		m_rPrimitiveService->RemovePrimitive(m_slot, *m_pStrokePrim);
-		m_addedStrokeToService = false;
-	}
-	delete m_pStrokePrim;
-	m_pStrokePrim = nullptr;
-
-	CBuildingBlocks_BasePrimitiveRenderer::OnDeactivate();
 }
 
 void CBuildingBlocks_CirclePrimitiveRenderer::OnUpdate()
@@ -133,124 +152,120 @@ void CBuildingBlocks_CirclePrimitiveRenderer::OnUpdate()
 	}
 
 	const bool visible = IsPrimVisible();
-	const bool doFill = m_rSceneNode->GetField(EBuildingBlocksBooleanField::DoFill);
-	const bool doStroke = m_rSceneNode->GetField(EBuildingBlocksBooleanField::DoStroke);
-
-	if (!visible || (!doFill && !doStroke))
+	if (visible && m_rSceneNode->GetField(EBuildingBlocksBooleanField::DoStroke))
 	{
-		if (m_addedFillToService && m_pFillPrim != nullptr && m_rPrimitiveService != nullptr)
-		{
-			m_rPrimitiveService->RemovePrimitive(m_slot, *m_pFillPrim);
-			m_addedFillToService = false;
-		}
-		if (m_addedStrokeToService && m_pStrokePrim != nullptr && m_rPrimitiveService != nullptr)
-		{
-			m_rPrimitiveService->RemovePrimitive(m_slot, *m_pStrokePrim);
-			m_addedStrokeToService = false;
-		}
-		RemovePickable();
-		return;
+		AddPrimToService(m_pStrokePrim, m_addedStrokeToService);
 	}
-
-	const Vec3 contentSize = m_rSceneNode->GetContentSize();
-	const Vec3 contentBoxOffset = m_rSceneNode->GetContentBoxOffset();
-	const Vec3 localScale = m_rSceneNode->GetScale(ESceneNodeCoordinateSpace::Local);
-	const Quat localRotation = m_rSceneNode->GetRotation(ESceneNodeCoordinateSpace::Local);
-	const Vec3 localPos = m_rSceneNode->GetCalculatedPosition() + contentBoxOffset + Vec3(contentSize.x * 0.5f, contentSize.y * 0.5f, 0.0f);
-	const Matrix34 localMat(localScale, localRotation, localPos);
-	const Matrix34 previewMat(GetPreviewScene().GetTransform());
-	const Matrix34 worldMat = previewMat * localMat;
-
-	const float radius = std::min(contentSize.x, contentSize.y) * 0.5f;
-	const float strokeWidth = m_rSceneNode->GetField(EBuildingBlocksNumberField::StrokeWidth);
-	const EBuildingBlocks_StrokeAlignment::Enum strokeAlignment = m_rSceneNode->GetStrokeAlignmentAsEnum();
-
-	const uint32 segments = static_cast<uint32>(std::max<int64>(4, m_rSceneNode->GetField(static_cast<EBuildingBlocksIntegerField::Enum>(52))));
-	const float startAngleDeg = m_rSceneNode->GetField(EBuildingBlocksNumberField::StartAngle);
-	const float minProgressClamp = m_rSceneNode->GetField(EBuildingBlocksNumberField::MinProgressClamp);
-	const float maxProgressClamp = m_rSceneNode->GetField(EBuildingBlocksNumberField::MaxProgressClamp);
-	const float progressValue = m_rSceneNode->GetField(static_cast<EBuildingBlocksNumberField::Enum>(113));
-	const float progress = clamp_tpl(minProgressClamp + progressValue * (maxProgressClamp - minProgressClamp), 0.0f, 1.0f);
-
-	const float startAngleRad = DEG2RAD(startAngleDeg);
-	const float endAngleRad = startAngleRad + progress * gf_PI2;
-	const float nodeAlpha = m_rSceneNode->GetAlpha();
-	const bool includeInGrounding = m_rSceneNode->GetField(EBuildingBlocksBooleanField::IncludeInGroundingEffects);
-
-	if (doFill)
-	{
-		if (m_pFillPrim == nullptr)
-		{
-			m_pFillPrim = new SPrimitiveRing();
-		}
-		if (m_pFillPrim != nullptr)
-		{
-			AddPrimToService(m_pFillPrim, m_addedFillToService);
-			m_pFillPrim->SetSizeAndOrientation(worldMat, radius * 2.0f, radius * 2.0f);
-			m_pFillPrim->m_uSegments = segments;
-			m_pFillPrim->m_fInnerRadius = 0.0f;
-			m_pFillPrim->m_fOuterRadius = radius;
-			m_pFillPrim->m_fStartAngle = startAngleRad;
-			m_pFillPrim->m_fEndAngle = endAngleRad;
-			m_pFillPrim->SetColor(ComputeLinearScaledColor(m_rSceneNode->GetField(EBuildingBlocksColorField::FillColor), nodeAlpha));
-			m_pFillPrim->SetFlag(0x2u, m_usingRadialUVs);
-			m_pFillPrim->SetFlag(0x4u, includeInGrounding);
-		}
-	}
-	else if (m_addedFillToService && m_pFillPrim != nullptr && m_rPrimitiveService != nullptr)
-	{
-		m_rPrimitiveService->RemovePrimitive(m_slot, *m_pFillPrim);
-		m_addedFillToService = false;
-	}
-
-	if (doStroke)
-	{
-		if (m_pStrokePrim == nullptr)
-		{
-			m_pStrokePrim = new SPrimitiveRing();
-		}
-		if (m_pStrokePrim != nullptr)
-		{
-			AddPrimToService(m_pStrokePrim, m_addedStrokeToService);
-
-			float innerRadius = radius;
-			float outerRadius = radius;
-			if (strokeAlignment == EBuildingBlocks_StrokeAlignment::Inside)
-			{
-				innerRadius = std::max(0.0f, radius - strokeWidth);
-				outerRadius = radius;
-			}
-			else if (strokeAlignment == EBuildingBlocks_StrokeAlignment::Outside)
-			{
-				innerRadius = radius;
-				outerRadius = radius + strokeWidth;
-			}
-			else
-			{
-				const float halfStroke = strokeWidth * 0.5f;
-				innerRadius = std::max(0.0f, radius - halfStroke);
-				outerRadius = radius + halfStroke;
-			}
-
-			m_pStrokePrim->SetSizeAndOrientation(worldMat, outerRadius * 2.0f, outerRadius * 2.0f);
-			m_pStrokePrim->m_uSegments = segments;
-			m_pStrokePrim->m_fInnerRadius = innerRadius;
-			m_pStrokePrim->m_fOuterRadius = outerRadius;
-			m_pStrokePrim->m_fStartAngle = startAngleRad;
-			m_pStrokePrim->m_fEndAngle = endAngleRad;
-			m_pStrokePrim->SetColor(ComputeLinearScaledColor(m_rSceneNode->GetField(EBuildingBlocksColorField::StrokeColor), nodeAlpha));
-			m_pStrokePrim->SetFlag(0x2u, m_usingRadialUVs);
-			m_pStrokePrim->SetFlag(0x4u, includeInGrounding);
-		}
-	}
-	else if (m_addedStrokeToService && m_pStrokePrim != nullptr && m_rPrimitiveService != nullptr)
+	else if (m_pStrokePrim != nullptr && m_addedStrokeToService)
 	{
 		m_rPrimitiveService->RemovePrimitive(m_slot, *m_pStrokePrim);
 		m_addedStrokeToService = false;
 	}
 
-	OnRefreshUVs();
-	UpdatePrimitiveEffect();
+	if (visible && m_rSceneNode->GetField(EBuildingBlocksBooleanField::DoFill))
+	{
+		AddPrimToService(m_pFillPrim, m_addedFillToService);
+	}
+	else if (m_pFillPrim != nullptr && m_addedFillToService)
+	{
+		m_rPrimitiveService->RemovePrimitive(m_slot, *m_pFillPrim);
+		m_addedFillToService = false;
+	}
+
+	if (m_pStrokePrim == nullptr && m_pFillPrim == nullptr)
+	{
+		RemovePickable();
+		return;
+	}
+
+	const Matrix34 localMat = Matrix34::Create(
+		m_rSceneNode->m_cachedScale,
+		m_rSceneNode->m_cachedRotation,
+		m_rSceneNode->m_cachedTranslation);
+	CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
+
+	const Matrix34 worldMat = Matrix34(m_pPreviewScene->GetSceneTransform()) * localMat;
+	const Vec3 size = m_rSceneNode->GetSize();
+	const float maxDim = std::max(size.x, size.y);
+	const float normalizedStrokeWidth = (maxDim > FLT_EPSILON)
+		? (m_rSceneNode->GetField(EBuildingBlocksNumberField::StrokeWidth) / maxDim)
+		: 0.0f;
+
+	const float nodeAlpha = m_rSceneNode->GetAlpha();
+	const Matrix33 orientationMat(worldMat);
+	const Vec3 center = worldMat.TransformPoint(size * 0.5f);
+	const EBuildingBlocks_StrokeAlignment::Enum strokeAlignment = m_rSceneNode->GetStrokeAlignmentAsEnum();
+	const float startAngleRad = DEG2RAD(m_rSceneNode->GetField(EBuildingBlocksNumberField::StartAngle));
+	const float progressValue = m_rSceneNode->GetField(static_cast<EBuildingBlocksNumberField::Enum>(113));
+	const float endAngleRad = startAngleRad + progressValue * gf_PI2;
+	const Vec2 uvStart(
+		m_rSceneNode->GetField(EBuildingBlocksNumberField::UStart),
+		m_rSceneNode->GetField(EBuildingBlocksNumberField::VStart));
+	const Vec2 uvSize = m_rSceneNode->GetUVSize();
+	const bool includeInGrounding = m_rSceneNode->GetField(EBuildingBlocksBooleanField::IncludeInGroundingEffects);
+
+	if (m_addedStrokeToService)
+	{
+		CRY_ASSERT_MESSAGE(m_pStrokePrim, "[BuildingBlocks] : %s Stroke Primitive doesn't exist!", "CBuildingBlocks_CirclePrimitiveRenderer::OnUpdate");
+
+		m_pStrokePrim->SetSizeAndOrientation(size, orientationMat);
+		m_pStrokePrim->m_uSegments = static_cast<uint32>(std::max<int64>(4, m_rSceneNode->GetField(EBuildingBlocksIntegerField::RadialPolyResolution)));
+		m_pStrokePrim->m_fInnerRadius = 1.0f;
+		if (strokeAlignment == EBuildingBlocks_StrokeAlignment::Center)
+		{
+			m_pStrokePrim->m_fInnerRadius -= normalizedStrokeWidth * 0.5f;
+		}
+		else if (strokeAlignment == EBuildingBlocks_StrokeAlignment::Inside)
+		{
+			m_pStrokePrim->m_fInnerRadius -= normalizedStrokeWidth;
+		}
+		m_pStrokePrim->m_fOuterRadius = m_pStrokePrim->m_fInnerRadius + normalizedStrokeWidth;
+		m_pStrokePrim->m_vCenter = center;
+		m_pStrokePrim->m_fStartAngle = startAngleRad;
+		m_pStrokePrim->m_fEndAngle = endAngleRad;
+		m_pStrokePrim->SetColor(ComputeLinearScaledColor(m_rSceneNode->GetField(EBuildingBlocksColorField::StrokeColor), nodeAlpha));
+		m_pStrokePrim->m_vUvStart = uvStart;
+		m_pStrokePrim->m_vUvSize = uvSize;
+		m_pStrokePrim->SetFlag(2u, m_usingRadialUVs);
+		m_pStrokePrim->SetFlag(4u, includeInGrounding);
+	}
+
+	if (m_addedFillToService)
+	{
+		CRY_ASSERT_MESSAGE(m_pFillPrim, "[BuildingBlocks] : %s Fill Primitive doesn't exist!", "CBuildingBlocks_CirclePrimitiveRenderer::OnUpdate");
+
+		m_pFillPrim->SetSizeAndOrientation(size, orientationMat);
+		m_pFillPrim->m_uSegments = static_cast<uint32>(std::max<int64>(4, m_rSceneNode->GetField(EBuildingBlocksIntegerField::RadialPolyResolution)));
+		const bool fillStroke = m_rSceneNode->GetField(EBuildingBlocksBooleanField::FillStroke);
+		m_pFillPrim->m_fOuterRadius = 1.0f;
+		if (strokeAlignment == EBuildingBlocks_StrokeAlignment::Center)
+		{
+			m_pFillPrim->m_fOuterRadius -= normalizedStrokeWidth * 0.5f;
+		}
+		else if (strokeAlignment == EBuildingBlocks_StrokeAlignment::Inside)
+		{
+			m_pFillPrim->m_fOuterRadius -= normalizedStrokeWidth;
+		}
+		if (fillStroke)
+		{
+			const float fillStrokeWidth = m_rSceneNode->GetField(EBuildingBlocksNumberField::FillStrokeWidth);
+			m_pFillPrim->m_fInnerRadius = (maxDim > FLT_EPSILON)
+				? (m_pFillPrim->m_fOuterRadius - (fillStrokeWidth / maxDim))
+				: m_pFillPrim->m_fOuterRadius;
+		}
+		else
+		{
+			m_pFillPrim->m_fInnerRadius = 0.0f;
+		}
+		m_pFillPrim->m_vCenter = center;
+		m_pFillPrim->m_fStartAngle = startAngleRad;
+		m_pFillPrim->m_fEndAngle = endAngleRad;
+		m_pFillPrim->SetColor(ComputeLinearScaledColor(m_rSceneNode->GetField(EBuildingBlocksColorField::FillColor), nodeAlpha));
+		m_pFillPrim->m_vUvStart = uvStart;
+		m_pFillPrim->m_vUvSize = uvSize;
+		m_pFillPrim->SetFlag(2u, m_usingRadialUVs);
+		m_pFillPrim->SetFlag(4u, includeInGrounding);
+	}
 }
 
 void CBuildingBlocks_CirclePrimitiveRenderer::OnRefreshUVs()

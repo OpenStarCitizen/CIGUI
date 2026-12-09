@@ -223,7 +223,8 @@ public:
 	void UpdateTextureElement(
 		const Vec2_tpl<float>& pos,
 		const Vec2_tpl<float>& uvStart,
-		const Vec2_tpl<float>& uvSize);
+		const Vec2_tpl<float>& uvSize,
+		const Vec2_tpl<float>& scalars);
 
 protected:
 	virtual const SStaticFieldUpdaterSettings& GetFieldUpdaterSettings(EBuildingBlocksColorField::Enum field) const override
@@ -321,9 +322,9 @@ protected:
 	const SBuildingBlocks_CardWidgetDef* m_rCardDef = nullptr;
 	std::unique_ptr<SBuildingBlocks_CardTextureWidgetDef> m_pTextureElementDef;
 	CBuildingBlocks_CardTextureElementSceneNode* m_pTextureElement = nullptr;
-	Vec2_tpl<float> m_uvCenter = Vec2_tpl<float>(0.5f, 0.5f);
-	int m_RTTOID = 0;
+	Vec3_tpl<float> m_uvCenter = Vec3_tpl<float>(0.0f, 0.0f, 0.0f);
+	int m_RTTOID = -1;
 	uint32 m_currentTextureGroup = 0u;
-	float m_pxPerMeter = 0.0f;
+	float m_pxPerMeter = 1.0f;
 	bool m_useRTTCamera : 1;
 };

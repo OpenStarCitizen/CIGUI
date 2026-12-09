@@ -214,17 +214,10 @@ void SBuildingBlocks_FlashService::DecrementRTTOIDObjectCount(int rttoId)
 	const std::unordered_map<int, uint16>::iterator it = m_rttoIdObjectCounts.find(rttoId);
 	if (it == m_rttoIdObjectCounts.end())
 	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_FlashService.cpp:222;[BuildingBlocks] %s : RTTO ID not found when trying to destroy object.",
-			"SBuildingBlocks_FlashService::DecrementRTTOIDObjectCount");
+		CRY_ASSERT_MESSAGE(false, "[BuildingBlocks] %s : RTTO ID not found when trying to destroy object.", "SBuildingBlocks_FlashService::DecrementRTTOIDObjectCount");
 		return;
 	}
 
-	if (it->second == 0)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"(*it).second > 0;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_FlashService.cpp:217;[BuildingBlocks] %s : RTTO object count mismatch.",
-			"SBuildingBlocks_FlashService::DecrementRTTOIDObjectCount");
-	}
+	CRY_ASSERT_MESSAGE((*it).second > 0, "[BuildingBlocks] %s : RTTO object count mismatch.", "SBuildingBlocks_FlashService::DecrementRTTOIDObjectCount");
 	--it->second;
 }

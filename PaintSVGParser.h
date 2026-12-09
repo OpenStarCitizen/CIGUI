@@ -200,6 +200,7 @@ public:
 
 	const SPaintSVGElementDataBase* ParseSVGData(const char* filename);
 	const SPaintSVGElementDataBase* GetSVGData(const char* filename) const;
+	void LoadData(const char* filename, struct IPaintSVGEntry* pEntry);
 
 private:
 	CPaintSVGParser() = default;

@@ -753,12 +753,10 @@ struct SBindingsOperations_StringFromStringCanvasDef : public SBindingsOperation
 		SBindingsVariantVariable& output,
 		const IBuildingBlocksCanvasEnvironment* pEnvironment) const override
 	{
-		IDataCore* pDataCore = gEnv->pDataCore;
-		const char* pInputName = args[0].AsString().c_str();
-		CryStringT<char> fullRecordName("BuildingBlocks_Canvas.");
-		fullRecordName += pInputName;
+		IDataCore* const pDataCore = gEnv->pDataCore;
+		const CryStringT<char>& rInputName = args[0].AsString();
 
-		const DataCoreRecordRef<SBuildingBlocks_CanvasDef> recordRef = pDataCore->GetRecord<SBuildingBlocks_CanvasDef>(fullRecordName);
+		const DataCoreRecordRef<SBuildingBlocks_CanvasDef> recordRef = pDataCore->GetRecord<SBuildingBlocks_CanvasDef>(rInputName);
 		const DataCoreRecordRef<SBuildingBlocks_CanvasDef>& resolvedRef = (recordRef.GetRootStruct() != nullptr) ? recordRef : m_defaultValue;
 		const CryFixedStringT<37> guidStr = resolvedRef.GetGUIDString();
 		output = CryStringT<char>(guidStr.c_str());
@@ -975,9 +973,7 @@ struct SBindingsOperations_StringFromIntegerSwitchDef : public SBindingsOperatio
 		else
 		{
 			const size_t pairIndex = index - 2;
-			CRY_ASSERT_MESSAGE(
-				pairIndex < m_pairs.m_Count,
-				"index >= 0 && index < m_Count;C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:434;");
+			CRY_ASSERT(pairIndex < m_pairs.m_Count);
 			value = m_pairs[static_cast<uint32>(pairIndex)].m_second.c_str();
 		}
 	}
@@ -1232,9 +1228,7 @@ struct SBindingsOperations_StringFromStringSwitchDef : public SBindingsOperation
 		else
 		{
 			const size_t pairIndex = index - 2;
-			CRY_ASSERT_MESSAGE(
-				pairIndex < m_pairs.m_Count,
-				"index >= 0 && index < m_Count;C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:434;");
+			CRY_ASSERT(pairIndex < m_pairs.m_Count);
 			value = m_pairs[static_cast<uint32>(pairIndex)].m_second.c_str();
 		}
 	}
@@ -1341,9 +1335,7 @@ struct SBindingsOperations_StringFromTagSwitchDef : public SBindingsOperations_S
 		else
 		{
 			const size_t pairIndex = index - 2;
-			CRY_ASSERT_MESSAGE(
-				pairIndex < m_pairs.m_Count,
-				"index >= 0 && index < m_Count;C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:434;");
+			CRY_ASSERT(pairIndex < m_pairs.m_Count);
 			value = m_pairs[static_cast<uint32>(pairIndex)].m_second.c_str();
 		}
 	}
@@ -1450,9 +1442,7 @@ struct SBindingsOperations_StringFromNumberCompareDef : public SBindingsOperatio
 		else
 		{
 			const size_t pairIndex = index - 2;
-			CRY_ASSERT_MESSAGE(
-				pairIndex < m_pairs.m_Count,
-				"index >= 0 && index < m_Count;C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:434;");
+			CRY_ASSERT(pairIndex < m_pairs.m_Count);
 			value = m_pairs[static_cast<uint32>(pairIndex)].m_second.c_str();
 		}
 	}

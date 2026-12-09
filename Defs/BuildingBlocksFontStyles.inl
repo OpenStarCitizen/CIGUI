@@ -192,9 +192,8 @@ struct SBuildingBlocks_FontStyle : public IDataCoreStructure
 				currentLang.replace("(", "_");
 				currentLang.replace(")", "_");
 
-				const CryStringT<char> recordName = CryStringT<char>("BuildingBlocks_LanguageSpecificFontReplacement.") + currentLang;
 				const DataCoreRecordRef<SBuildingBlocks_LanguageSpecificFontReplacement> record =
-					pDataCore->GetRecord<SBuildingBlocks_LanguageSpecificFontReplacement>(recordName);
+					pDataCore->GetRecord<SBuildingBlocks_LanguageSpecificFontReplacement>(currentLang);
 				const SBuildingBlocks_LanguageSpecificFontReplacement* const pReplacement = record.GetRootStruct();
 				if (pReplacement != nullptr)
 				{

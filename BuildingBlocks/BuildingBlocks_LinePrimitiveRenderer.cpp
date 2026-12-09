@@ -15,12 +15,7 @@
 
 void CBuildingBlocks_LinePrimitiveRenderer::OnActivate()
 {
-	if (m_pPrim != nullptr)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_pPrim == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_LinePrimitiveRenderer.cpp:104;[BuildingBlocks] : %s Already created primitive",
-			"CBuildingBlocks_LinePrimitiveRenderer::OnActivate");
-	}
+	CRY_ASSERT_MESSAGE(m_pPrim == nullptr, "[BuildingBlocks] : %s Already created primitive", "CBuildingBlocks_LinePrimitiveRenderer::OnActivate");
 
 	m_pPrim = new SPrimitiveLine();
 	if (m_pPrim != nullptr)
@@ -112,11 +107,7 @@ void CBuildingBlocks_LinePrimitiveRenderer::OnUpdate()
 		const Vec3 startWorldPos = worldMatrix.TransformPoint(startLocalPos);
 		const Vec3 endWorldPos = worldMatrix.TransformPoint(endLocalPos);
 		const Matrix33 orientationMatrix(worldMatrix);
-		if (!orientationMatrix.IsValid())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"m.IsValid();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\Cry_Matrix33.h:182;");
-		}
+		CRY_ASSERT(orientationMatrix.IsValid());
 
 		m_pPrim->SetOrientation(orientationMatrix, startWorldPos, endWorldPos);
 		m_pPrim->m_fWidth = strokeWidth;

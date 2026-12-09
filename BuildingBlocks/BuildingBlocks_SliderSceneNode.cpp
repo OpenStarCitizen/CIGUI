@@ -105,21 +105,10 @@ public:
 		CBuildingBlocks_SliderSceneNode::s_kIntegerFieldUpdaterSettings[EBuildingBlocksIntegerField::SliderMode] =
 			SStaticFieldUpdaterSettings(offsetof(CBuildingBlocks_SliderSceneNode, m_localSliderMode), 0, 0, 0, 0, 26, 0);
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:"
-				"982;Datacore Enums must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Enums must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:983"
-				";Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct "
-				"in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		static std::map<CryStringT<char>, int> values =
 		{
@@ -152,11 +141,7 @@ CBuildingBlocks_SliderSceneNode::CBuildingBlocks_SliderSceneNode(
 	, m_variableValue(0.0f)
 	, m_bCursorOverMarker(false)
 {
-	if (m_variableRange <= FLT_EPSILON)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_variableRange > 1.192092896e-07F;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_SliderSceneNode.cpp:73;[BuildingBlocks] Error - Slider has invalid Min / Max values - defaulting to a range of 1");
-	}
+	CRY_ASSERT_MESSAGE(m_variableRange > 1.192092896e-07F, "[BuildingBlocks] Error - Slider has invalid Min / Max values - defaulting to a range of 1");
 	if (m_variableRange < FLT_EPSILON)
 	{
 		m_variableRange = 1.0f;
@@ -165,11 +150,7 @@ CBuildingBlocks_SliderSceneNode::CBuildingBlocks_SliderSceneNode(
 
 bool CBuildingBlocks_SliderSceneNode::IsMarkerMode() const
 {
-	if (m_localSliderMode < 0 || m_localSliderMode >= 4)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_localSliderMode >= 0 && m_localSliderMode < EBuildingBlocks_SliderMode::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_SliderSceneNode.cpp:82;EBuildingBlocks_SliderMode : Type out of bounds");
-	}
+	CRY_ASSERT_MESSAGE(m_localSliderMode >= 0 && m_localSliderMode < EBuildingBlocks_SliderMode::COUNT, "EBuildingBlocks_SliderMode : Type out of bounds");
 	return m_localSliderMode == EBuildingBlocks_SliderMode::HorizontalMarker
 		|| m_localSliderMode == EBuildingBlocks_SliderMode::VerticalMarker;
 }
@@ -289,11 +270,7 @@ void CBuildingBlocks_SliderSceneNode::SetupNode()
 {
 	if (const SBuildingBlocks_WidgetBaseDef* const pGraphicDef = m_rSliderDef->m_graphicDef.GetPtr())
 	{
-		if (m_pGraphicSceneNode != nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"m_pGraphicSceneNode == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_SliderSceneNode.cpp:180;");
-		}
+		CRY_ASSERT(m_pGraphicSceneNode == nullptr);
 		m_pGraphicSceneNode = m_pEnvironment->CreateNode(*pGraphicDef, this, m_namespaceURL, true);
 		OnSetNamespace(m_namespaceURL);
 	}

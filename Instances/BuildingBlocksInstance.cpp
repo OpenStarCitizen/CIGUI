@@ -832,9 +832,7 @@ void CBuildingBlocksInstance::SetupHighlightDef(const char* recordName)
 		DataCoreRecordRef<SBuildingBlocks_CanvasDef> pCanvasDef;
 		if (recordName[0] != '\0')
 		{
-			CryStackStringT<char, 512> fullRecordName("BuildingBlocks_Canvas.");
-			fullRecordName += recordName;
-			pCanvasDef = gEnv->pDataCore->GetRecord<SBuildingBlocks_CanvasDef>(fullRecordName.c_str());
+			pCanvasDef = gEnv->pDataCore->GetRecord<SBuildingBlocks_CanvasDef>(recordName);
 		}
 		else
 		{

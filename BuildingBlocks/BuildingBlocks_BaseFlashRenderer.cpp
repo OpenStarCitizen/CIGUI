@@ -64,19 +64,9 @@ CBuildingBlocks_BaseFlashRenderer::CBuildingBlocks_BaseFlashRenderer(
 
 CBuildingBlocks_BaseFlashRenderer::~CBuildingBlocks_BaseFlashRenderer()
 {
-	if (m_flashObject != nullptr || m_subRootObject != nullptr)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_flashObject == nullptr && m_subRootObject == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseFlashRenderer.cpp:46;[BuildingBlocks] %s : Deactivate not called before being destroyed",
-			"CBuildingBlocks_BaseFlashRenderer::~CBuildingBlocks_BaseFlashRenderer");
-	}
+	CRY_ASSERT_MESSAGE(m_flashObject == nullptr && m_subRootObject == nullptr, "[BuildingBlocks] %s : Deactivate not called before being destroyed", "CBuildingBlocks_BaseFlashRenderer::~CBuildingBlocks_BaseFlashRenderer");
 
-	if (m_objectOrderKey.IsValid() || m_subObjectOrderKey.IsValid())
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"!m_objectOrderKey.IsValid() && !m_subObjectOrderKey.IsValid();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseFlashRenderer.cpp:47;[BuildingBlocks] %s : Unregister not called before being destroyed",
-			"CBuildingBlocks_BaseFlashRenderer::~CBuildingBlocks_BaseFlashRenderer");
-	}
+	CRY_ASSERT_MESSAGE(!m_objectOrderKey.IsValid() && !m_subObjectOrderKey.IsValid(), "[BuildingBlocks] %s : Unregister not called before being destroyed", "CBuildingBlocks_BaseFlashRenderer::~CBuildingBlocks_BaseFlashRenderer");
 }
 
 void CBuildingBlocks_BaseFlashRenderer::Register()
@@ -156,14 +146,14 @@ void CBuildingBlocks_BaseFlashRenderer::OnActivate()
 				&& (static_cast<uint32>(pOverflowPolicy->GetOverflowBehavior()) - 2u) <= 1u;
 			if (pParent->m_rDef->GetWidgetType() == eWT_Canvas || hasOverflowClip)
 			{
-				if (pParent->m_pRenderer != nullptr && !pParent->IsVisible())
+				if (pParent->m_pRenderer != nullptr && !pParent->HasBoolFlag(CBuildingBlocks_SceneNode::eRendererActivated))
 				{
 					pParent->m_boolFlags &= ~0x8000u;
 					pParent->SetCulled(false);
 				}
 
 				if (pParent->m_pRenderer != nullptr
-					&& pParent->IsVisible()
+					&& pParent->HasBoolFlag(CBuildingBlocks_SceneNode::eRendererActivated)
 					&& pParent->m_pRenderer->GetType() == GetTypeStatic())
 				{
 					CBuildingBlocks_BaseFlashRenderer* const pParentFlashRenderer = static_cast<CBuildingBlocks_BaseFlashRenderer*>(pParent->m_pRenderer);
@@ -177,13 +167,7 @@ void CBuildingBlocks_BaseFlashRenderer::OnActivate()
 		}
 	}
 
-	if (!m_objectOrderKey.IsValid())
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_objectOrderKey.IsValid();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseFlashRenderer.cpp:119;[BuildingBlocks] %s : Invalid object order key for '%s'",
-			"CBuildingBlocks_BaseFlashRenderer::OnActivate",
-			m_rSceneNode->m_rDef->m_name.c_str());
-	}
+	CRY_ASSERT_MESSAGE(m_objectOrderKey.IsValid(), "[BuildingBlocks] %s : Invalid object order key for '%s'", "CBuildingBlocks_BaseFlashRenderer::OnActivate", m_rSceneNode->m_rDef->m_name.c_str());
 
 	SFlashVarValue result;
 	const int rttOid = m_rSceneNode->GetRTTOID();
@@ -196,13 +180,7 @@ void CBuildingBlocks_BaseFlashRenderer::OnActivate()
 			&& (static_cast<uint32>(pOverflowPolicy->GetOverflowBehavior()) - 2u) <= 1u;
 		if (m_rSceneNode->m_rDef->GetWidgetType() == eWT_Canvas || hasOverflowClip)
 		{
-			if (!m_subObjectOrderKey.IsValid())
-			{
-				cigHandleCodeAssertDynamicMessageImpl(
-					"m_subObjectOrderKey.IsValid();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseFlashRenderer.cpp:126;[BuildingBlocks] %s : Invalid sub-object order key for '%s'",
-					"CBuildingBlocks_BaseFlashRenderer::OnActivate",
-					m_rSceneNode->m_rDef->m_name.c_str());
-			}
+			CRY_ASSERT_MESSAGE(m_subObjectOrderKey.IsValid(), "[BuildingBlocks] %s : Invalid sub-object order key for '%s'", "CBuildingBlocks_BaseFlashRenderer::OnActivate", m_rSceneNode->m_rDef->m_name.c_str());
 
 			SFlashVarValue subRootResult;
 			m_rFlashService->CreateSubObject(parentRootObj, rttOid, m_subObjectOrderKey, subRootResult);
@@ -262,11 +240,6 @@ void CBuildingBlocks_BaseFlashRenderer::OnActivate()
 					};
 					if (m_flashObject->Invoke("createEmptyMovieClip", args.data(), 2u, &debugResult))
 					{
-						if (debugResult.GetType() != SFlashVarValue::eObject)
-						{
-							cigHandleCodeAssertStaticMessage(
-								"type == eObject;C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IFlashPlayer.h:952;");
-						}
 						m_pDebugDrawObject = debugResult.GetObject();
 					}
 				}
@@ -537,8 +510,195 @@ void CBuildingBlocks_BaseFlashRenderer::AddDebugHelpers(IFlashVariableObject& rV
 		return;
 	}
 
-	if (g_pCIGUICVars->ui_buildingBlocks.helperLineWidth > 0.0f)
+	const float helperLineWidth = g_pCIGUICVars->ui_buildingBlocks.helperLineWidth;
+	if (helperLineWidth <= FLT_EPSILON)
 	{
-		OnAddDebugHelpers(rVarObject);
+		return;
 	}
+
+	bool childAllowed = false;
+	const char* const widgetFilterCVar = g_pCIGUICVars->ui_buildingBlocks.widgetFilter;
+	if (widgetFilterCVar != nullptr && *widgetFilterCVar != '\0')
+	{
+		CryStackStringT<char, 512> widgetFilter(widgetFilterCVar);
+		widgetFilter.MakeLower();
+
+		if (!WidgetAllowedByCVarFilter(widgetFilter, m_rSceneNode->m_rDef->m_name))
+		{
+			for (const CBuildingBlocks_SceneNode* pChild = m_rSceneNode->m_childNode;
+				!childAllowed && pChild != nullptr;
+				pChild = pChild->m_siblingNode)
+			{
+				childAllowed = WidgetAllowedByCVarFilter(widgetFilter, pChild->m_rDef->m_name);
+			}
+			if (!childAllowed)
+			{
+				return;
+			}
+		}
+	}
+
+	const int enableHelpers = g_pCIGUICVars->ui_buildingBlocks.enableHelpers;
+	if ((enableHelpers & 1) != 0)
+	{
+		const Vec3 size = m_rSceneNode->GetSize();
+		rVarObject.SetLineStyle(
+			helperLineWidth,
+			0xFFED82EDu,
+			false,
+			IFlashVariableObject::ELineScaling::None,
+			IFlashVariableObject::ELineJoins::Round,
+			IFlashVariableObject::ELineCap::Round,
+			3.0f);
+		rVarObject.MoveTo(0.0f, 0.0f);
+		rVarObject.LineTo(size.x, 0.0f);
+		rVarObject.LineTo(size.x, size.y);
+		rVarObject.LineTo(0.0f, size.y);
+		rVarObject.LineTo(0.0f, 0.0f);
+	}
+
+	if (childAllowed)
+	{
+		return;
+	}
+
+	const float helperSize = g_pCIGUICVars->ui_buildingBlocks.helperSize;
+	if (helperSize <= FLT_EPSILON)
+	{
+		return;
+	}
+
+	if ((enableHelpers & 2) != 0)
+	{
+		const Vec3 pivot = m_rSceneNode->GetPivot();
+		const Vec3 size = m_rSceneNode->GetSize();
+		const float px = size.x * pivot.x;
+		const float py = size.y * pivot.y;
+		rVarObject.SetLineStyle(
+			helperLineWidth,
+			0xFFFFFF00u,
+			false,
+			IFlashVariableObject::ELineScaling::None,
+			IFlashVariableObject::ELineJoins::Round,
+			IFlashVariableObject::ELineCap::Round,
+			3.0f);
+		rVarObject.MoveTo(px - helperSize, py);
+		rVarObject.LineTo(px + helperSize, py);
+		rVarObject.MoveTo(px, py - helperSize);
+		rVarObject.LineTo(px, py + helperSize);
+	}
+
+	if ((enableHelpers & 4) != 0 && m_rSceneNode->m_parentNode != nullptr)
+	{
+		const CBuildingBlocks_SceneNode* const pParent = m_rSceneNode->m_parentNode;
+		const Matrix34 selfMat(
+			m_rSceneNode->m_cachedScale,
+			m_rSceneNode->m_cachedRotation,
+			m_rSceneNode->m_cachedTranslation);
+		const Matrix34 parentMat(
+			pParent->m_cachedScale,
+			pParent->m_cachedRotation,
+			pParent->m_cachedTranslation);
+		if (selfMat.Determinant() < FLT_EPSILON)
+		{
+			return;
+		}
+
+		const Matrix34 mat = selfMat.GetInverted() * parentMat;
+		const Vec3 parentSize = pParent->GetSize();
+		const Vec3 anchor = m_rSceneNode->GetAnchor();
+		const Vec3 anchorPx(
+			parentSize.x * anchor.x,
+			parentSize.y * anchor.y,
+			parentSize.z * anchor.z);
+
+		const Vec3 anchorPt = mat * anchorPx;
+		const Vec3 anchorTopPt = mat * Vec3(anchorPx.x, 0.0f, anchorPx.z);
+		const Vec3 anchorLeftPt = mat * Vec3(0.0f, anchorPx.y, anchorPx.z);
+
+		Vec3 dirTop = anchorTopPt - anchorPt;
+		if (dirTop.GetLengthSquared2D() > FLT_EPSILON)
+		{
+			dirTop.Normalize();
+		}
+		else
+		{
+			dirTop = Vec3(1.0f, 0.0f, 0.0f);
+		}
+
+		Vec3 dirLeft = anchorLeftPt - anchorPt;
+		if (dirLeft.GetLengthSquared2D() > FLT_EPSILON)
+		{
+			dirLeft.Normalize();
+		}
+		else
+		{
+			dirLeft = Vec3(0.0f, 1.0f, 0.0f);
+		}
+
+		const Matrix34 rotMat = Matrix34::CreateRotationZ(gf_PI * 0.25f);
+		const Vec3 arm1 = rotMat * (dirTop * helperSize);
+		const Vec3 arm2 = rotMat * (dirLeft * helperSize);
+
+		rVarObject.SetLineStyle(
+			helperLineWidth,
+			0xFF00FFFFu,
+			false,
+			IFlashVariableObject::ELineScaling::None,
+			IFlashVariableObject::ELineJoins::Round,
+			IFlashVariableObject::ELineCap::Round,
+			3.0f);
+		rVarObject.MoveTo(anchorPt.x - arm1.x, anchorPt.y - arm1.y);
+		rVarObject.LineTo(anchorPt.x + arm1.x, anchorPt.y + arm1.y);
+		rVarObject.MoveTo(anchorPt.x - arm2.x, anchorPt.y - arm2.y);
+		rVarObject.LineTo(anchorPt.x + arm2.x, anchorPt.y + arm2.y);
+
+		rVarObject.SetLineStyle(
+			helperLineWidth,
+			0xFFFF0000u,
+			false,
+			IFlashVariableObject::ELineScaling::None,
+			IFlashVariableObject::ELineJoins::Round,
+			IFlashVariableObject::ELineCap::Round,
+			3.0f);
+		rVarObject.MoveTo(anchorTopPt.x, anchorTopPt.y);
+		rVarObject.LineTo(anchorPt.x, anchorPt.y);
+
+		rVarObject.SetLineStyle(
+			helperLineWidth,
+			0xFF008000u,
+			false,
+			IFlashVariableObject::ELineScaling::None,
+			IFlashVariableObject::ELineJoins::Round,
+			IFlashVariableObject::ELineCap::Round,
+			3.0f);
+		rVarObject.MoveTo(anchorLeftPt.x, anchorLeftPt.y);
+		rVarObject.LineTo(anchorPt.x, anchorPt.y);
+	}
+
+	if (m_pDebugDrawObject != nullptr)
+	{
+		if (const SBuildingBlocks_ShapeBase* const pBoundRestrictionShape = m_rSceneNode->m_rDef->m_interactions.m_boundRestrictionShape.get())
+		{
+			if (pBoundRestrictionShape->m_showBoundsDebug)
+			{
+				m_pDebugDrawObject->SetLineStyle(
+					helperLineWidth,
+					0xFF00FFFFu,
+					false,
+					IFlashVariableObject::ELineScaling::None,
+					IFlashVariableObject::ELineJoins::Round,
+					IFlashVariableObject::ELineCap::Round,
+					3.0f);
+				if (m_viewBoxScaler.m00 <= 0.0f || m_viewBoxScaler.m11 <= 0.0f)
+				{
+					return;
+				}
+				const Vec3 size = m_rSceneNode->GetSize();
+				pBoundRestrictionShape->Draw(*m_pDebugDrawObject, size);
+			}
+		}
+	}
+
+	OnAddDebugHelpers(rVarObject);
 }

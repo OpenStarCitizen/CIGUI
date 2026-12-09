@@ -419,11 +419,7 @@ void CBuildingBlocks_TextPaintRenderer::OnActivate()
 		name.append("_Text");
 
 		const bool sortViaPivot = m_rSceneNode->DoesSortViaPivot();
-		if (m_pPreviewScene == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-		}
+		CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 		const SPaintObjectCreationParams params(
 			name.c_str(),
@@ -438,11 +434,7 @@ void CBuildingBlocks_TextPaintRenderer::OnActivate()
 		SetObjectDirty();
 		UpdateLayoutFormat(true);
 
-		if (!m_textHandle.IsValid())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"m_textHandle.IsValid();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_TextPaintRenderer.cpp:465;[BuildingBlocks] no valid Paint text object in CBuildingBlocks_TextPaintRenderer");
-		}
+		CRY_ASSERT_MESSAGE(m_textHandle.IsValid(), "[BuildingBlocks] no valid Paint text object in CBuildingBlocks_TextPaintRenderer");
 	}
 }
 
@@ -524,11 +516,7 @@ void CBuildingBlocks_TextPaintRenderer::CreateImagesFromTags()
 			name.append(PathUtil::GetFileName(rTag.m_path).c_str());
 
 			const bool sortViaPivot = m_rSceneNode->DoesSortViaPivot();
-			if (m_pPreviewScene == nullptr)
-			{
-				cigHandleCodeAssertStaticMessage(
-					"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-			}
+			CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 			const SPaintObjectCreationParams params(
 				name.c_str(),

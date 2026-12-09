@@ -5,11 +5,13 @@
 #include "BuildingBlocks/BuildingBlocks_MovieFlashRenderer.h"
 #include "BuildingBlocks/BuildingBlocks_MoviePaintRenderer.h"
 #include "BuildingBlocks/BuildingBlocks_Types.h"
+#include <Bindings/BindingsDynamicURL.h>
 #include <Bindings/IBindingsVariable.h>
 #include <Bindings/IBindingsVariableService.h>
 #include <CryCore/Assert/CigAssert.h>
 #include <CrySystem/IFileSystem.h>
 #include <CryString/CryFixedString.h>
+#include <CryString/CryPath.h>
 #include <CrySystem/ISystem.h>
 #include <CrySystem/ITimer.h>
 #include <cstddef>
@@ -28,18 +30,10 @@ public:
 	{
 		CBuildingBlocks_MovieSceneNode::StaticInitialize();
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_MovieSceneNode.cpp:64;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_MovieSceneNode.cpp:65;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 		static SRecordCreator<SBuildingBlocks_WidgetMovieDef> creator;
@@ -120,67 +114,102 @@ CBuildingBlocks_MovieSceneNode::CBuildingBlocks_MovieSceneNode(
 	const CBindingsURL& rNamespaceURL)
 	: CBuildingBlocks_SceneNode(rDef, rEnvironment, rNamespaceURL)
 	, m_rMovieDef(&rDef)
-	, m_localMoviePlaying(rDef.m_moviePlaying)
-	, m_localServerTimeStartedAtMs(rDef.m_movieStartTimeMs)
-	, m_localMoviePath(rDef.m_moviePath.c_str())
-	, m_localMovieListContainerURL(rDef.m_movieListContainerURL.c_str())
-	, m_localMovieListVariableURL(rDef.m_movieListVariableURL.c_str())
 	, m_pMoviePlayer(nullptr)
 	, m_movieStartOffset(0)
 	, m_totalMovieTime(0)
 	, m_movieIndex(0)
 {
-	if (!rDef.m_movieCompleteURL.empty())
+	IBindingsVariableService* const pVariableService = m_pEnvironment->GetVariableService();
+	const EBuildingBlocks_RendererType::Enum rendererType = GetRendererType();
+
+	if (!m_rMovieDef->m_movieListContainerURL.empty() && !m_rMovieDef->m_movieListVariableURL.empty())
 	{
-		m_movieCompleteURL = CBindingsURL(rDef.m_movieCompleteURL.c_str());
+		m_localMovieListContainerURL = m_rMovieDef->m_movieListContainerURL.c_str();
+		m_localMovieListVariableURL = m_rMovieDef->m_movieListVariableURL.c_str();
+		AddAsListener(m_localMovieListContainerURL, m_movieListContainerURL, pVariableService);
 	}
-
-	if (!rDef.m_movieSkipOffsetURL.empty())
+	else if (m_rMovieDef->m_movieList.size() > 0)
 	{
-		AddAsListener(rDef.m_movieSkipOffsetURL.c_str(), m_offsetIndexURL);
-	}
-
-	if (!rDef.m_currentMovieIndexURL.empty())
-	{
-		AddAsListener(rDef.m_currentMovieIndexURL.c_str(), m_currentMovieIndexURL);
-	}
-
-	if (!rDef.m_currentMovieStartTimeURL.empty())
-	{
-		m_currentMovieStartTimeURL = CBindingsURL(rDef.m_currentMovieStartTimeURL.c_str());
-	}
-
-	if (!rDef.m_currentMovieLengthURL.empty())
-	{
-		m_currentMovieLengthURL = CBindingsURL(rDef.m_currentMovieLengthURL.c_str());
-	}
-
-	for (const DCString& rEntry : rDef.m_movieList)
-	{
-		CryStringT<char> fullPath = "/";
-		fullPath.append(rEntry.c_str());
-		m_movieList.push_back(fullPath);
-
-		int64 durationMs = 0;
-		if (gEnv && gEnv->pCryPak && !gEnv->pCryPak->IsFileExist(fullPath.c_str(), ICryPak::eFileLocation_Any))
+		m_movieLengths.reserve(m_rMovieDef->m_movieList.size());
+		for (const DCString& rEntry : m_rMovieDef->m_movieList)
 		{
-			cigHandleDataAssertDynamicMessageImpl(
-				Development_GetAssetName(),
-				static_cast<EDevTeam>(34),
-				"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_MovieSceneNode.cpp:113;[BuildingBlocks] Movie scene node '%s' is pointing to a Bink movie which doesn't exist (%s).",
-				GetName(),
-				fullPath.c_str());
+			if (!gEnv->pCryPak->IsFileExist(rEntry.c_str(), ICryPak::eFileLocation_Any))
+			{
+				CRY_ASSERT_DATA(Development_GetAssetName(), static_cast<EDevTeam>(34), false, "[BuildingBlocks] Movie scene node '%s' is pointing to a Bink movie which doesn't exist (%s).", m_rDef->m_name.c_str(), rEntry.c_str());
+				continue;
+			}
+
+			int64 movieDurationMs = 0;
+			if (rendererType == EBuildingBlocks_RendererType::Flash)
+			{
+				gEnv->pSystem->LoadFlashVideoInfo(rEntry.c_str(), &movieDurationMs);
+			}
+			else if (rendererType == EBuildingBlocks_RendererType::Paint)
+			{
+				movieDurationMs = CBinkVideoManager::ref()->GetDuration(rEntry.c_str());
+			}
+			else
+			{
+				CRY_ASSERT_DATA(Development_GetAssetName(), static_cast<EDevTeam>(34), false, "[BuildingBlocks] Movie scene node '%s' is pointing to a Bink movie which doesn't exist (%s).", m_rDef->m_name.c_str(), rEntry.c_str());
+				continue;
+			}
+
+			if (movieDurationMs > 0)
+			{
+				m_movieList.push_back(CryStringT<char>(rEntry.c_str()));
+				m_movieLengths.push_back(movieDurationMs);
+				m_totalMovieTime += movieDurationMs;
+			}
 		}
-		else if (gEnv && gEnv->pSystem)
-		{
-			gEnv->pSystem->LoadFlashVideoInfo(fullPath.c_str(), &durationMs);
-		}
-		m_movieLengths.push_back(durationMs);
-		m_totalMovieTime += durationMs;
 	}
 
-	RefreshCurrentMovieListIndex();
+	if (!m_rMovieDef->m_currentMovieStartTimeURL.empty())
+	{
+		m_currentMovieStartTimeURL = CBindingsDynamicURL(m_namespaceURL, m_rMovieDef->m_currentMovieStartTimeURL.c_str()).GetStaticURL();
+	}
+
+	if (!m_rMovieDef->m_currentMovieLengthURL.empty())
+	{
+		m_currentMovieLengthURL = CBindingsDynamicURL(m_namespaceURL, m_rMovieDef->m_currentMovieLengthURL.c_str()).GetStaticURL();
+	}
+
+	m_localMoviePlaying = m_rMovieDef->m_moviePlaying;
+	if (m_localMoviePlaying)
+	{
+		m_localServerTimeStartedAtMs = gEnv->pTimer->GetFrameStartTime(ITimer::ETIMER_GAME).GetMilliSecondsAsInt64();
+	}
+
+	if (!m_movieList.empty())
+	{
+		const CTimeValue currentTime = gEnv->pTimer->GetFrameStartTime(ITimer::ETIMER_GAME);
+		const CTimeValue startTime(static_cast<int64>(GetField(EBuildingBlocksIntegerField::MovieStartTimeMs)) * 10000LL);
+		m_movieIndex = CalculateCurrentMovie((currentTime - startTime).GetMilliSecondsAsInt64());
+	}
+
+	CryStackStringT<char, 512> pathStr("/");
+	if (m_movieIndex >= 0 && static_cast<size_t>(m_movieIndex) < m_movieList.size())
+	{
+		pathStr.append(m_movieList[static_cast<size_t>(m_movieIndex)].c_str());
+	}
+	else
+	{
+		pathStr.append(m_rMovieDef->m_moviePath.c_str());
+	}
+	m_localMoviePath = pathStr.c_str();
 	RefreshValidPath();
+
+	if (!m_rMovieDef->m_movieCompleteURL.empty())
+	{
+		m_movieCompleteURL = CBindingsDynamicURL(m_namespaceURL, m_rMovieDef->m_movieCompleteURL.c_str()).GetStaticURL();
+	}
+
+	if (!m_rMovieDef->m_currentMovieIndexURL.empty())
+	{
+		m_currentMovieIndexURL = CBindingsDynamicURL(m_namespaceURL, m_rMovieDef->m_currentMovieIndexURL.c_str()).GetStaticURL();
+	}
+
+	AddAsListener(CryStringT<char>(m_rMovieDef->m_movieSkipOffsetURL.c_str()), m_offsetIndexURL, pVariableService);
+	RequestProcessPreparePhase(1u);
 }
 
 void CBuildingBlocks_MovieSceneNode::OnCallFunction(uint8 functionID)
@@ -188,14 +217,31 @@ void CBuildingBlocks_MovieSceneNode::OnCallFunction(uint8 functionID)
 	switch (functionID)
 	{
 	case 23:
+	{
+		const bool bPlaying = GetField(EBuildingBlocksBooleanField::MoviePlaying) || m_rMovieDef->m_moviePlaying;
+		SetField(EBuildingBlocksBooleanField::MoviePlaying, bPlaying, static_cast<EFieldModifyReason::Enum>(1));
 		RefreshValidPath();
+		if (m_validPath.empty() && m_pMoviePlayer != nullptr)
+		{
+			m_pMoviePlayer->StopVideo();
+		}
 		break;
+	}
 	case 24:
-		RefreshCurrentMovieListIndex();
-		RefreshValidPath();
+		if (IBindingsVariableService* const pService = m_pEnvironment->GetVariableService())
+		{
+			if (m_movieListContainerURL.IsValid())
+			{
+				pService->RemoveVariableListener(m_movieListContainerURL, this, true);
+			}
+			AddAsListener(m_localMovieListContainerURL, m_movieListContainerURL, pService);
+		}
 		break;
 	case 25:
-		SetMovieStartTime(m_localServerTimeStartedAtMs);
+		if (!m_movieList.empty())
+		{
+			RefreshCurrentMovieListIndex(false);
+		}
 		break;
 	default:
 		CBuildingBlocks_SceneNode::OnCallFunction(functionID);
@@ -203,75 +249,69 @@ void CBuildingBlocks_MovieSceneNode::OnCallFunction(uint8 functionID)
 	}
 }
 
-void CBuildingBlocks_MovieSceneNode::RefreshCurrentMovieListIndex()
+void CBuildingBlocks_MovieSceneNode::RefreshCurrentMovieListIndex(bool bForce)
 {
-	m_movieList.clear();
-	m_movieLengths.clear();
-	m_totalMovieTime = 0;
-
-	if (m_localMovieListContainerURL.empty())
+	const CTimeValue currentTime = gEnv->pTimer->GetFrameStartTime(ITimer::ETIMER_GAME);
+	const CTimeValue timeStarted(static_cast<int64>(GetField(EBuildingBlocksIntegerField::MovieStartTimeMs)) * 10000LL);
+	const int nextIdx = CalculateCurrentMovie((currentTime - timeStarted).GetMilliSecondsAsInt64());
+	if ((bForce || nextIdx != m_movieIndex) && nextIdx >= 0)
 	{
-		return;
-	}
-
-	if (AddAsListener(m_localMovieListContainerURL, m_movieListContainerURL))
-	{
-		if (IBindingsVariableService* const pService = m_pEnvironment ? m_pEnvironment->GetVariableService() : nullptr)
+		m_movieIndex = nextIdx;
+		if (static_cast<size_t>(m_movieIndex) >= m_movieList.size())
 		{
-			if (const IBindingsVariable* const pVar = pService->FindVariable(m_movieListContainerURL))
+			if (!m_rMovieDef->m_movieLooping)
 			{
-				const size_t arrayCount = pVar->GetArraySize();
-				m_movieList.resize(arrayCount);
-				m_movieLengths.resize(arrayCount, 0);
-				pVar->VisitAddresses(
-					[this, pService](const CBindingsURL& rItemAddr) -> void
-					{
-						const CBindingsURL subItemURL(rItemAddr, m_localMovieListVariableURL.c_str());
-						if (const IBindingsVariable* const pSubVar = pService->FindVariable(subItemURL))
-						{
-							CryStringT<char> fullPath = "/";
-							fullPath.append(pSubVar->AsString().c_str());
-							m_movieList.push_back(fullPath);
-						}
-					});
+				return;
 			}
+			m_movieIndex = 0;
 		}
+
+		CryStackStringT<char, 512> pathStr("/");
+		pathStr.append(m_movieList[static_cast<size_t>(m_movieIndex)].c_str());
+		SetField(EBuildingBlocksStringField::MoviePath, CryStringT<char>(pathStr.c_str()), static_cast<EFieldModifyReason::Enum>(1));
 	}
 }
 
 void CBuildingBlocks_MovieSceneNode::RefreshValidPath()
 {
-	CryStringT<char> candidatePath;
+	const CryStackStringT<char, 512> oldPath(m_validPath.c_str());
+	m_validPath.clear();
 
-	if (!m_localMoviePath.empty())
+	CryStackStringT<char, 512> validPath(GetField(EBuildingBlocksStringField::MoviePath).c_str());
+	PathUtil::ToUnixPath(validPath);
+
+	if (!validPath.empty())
 	{
-		candidatePath = "/";
-		candidatePath.append(m_localMoviePath.c_str());
-	}
-	else if (!m_movieList.empty())
-	{
-		if (m_movieIndex < 0 || static_cast<size_t>(m_movieIndex) >= m_movieLengths.size())
+		while (!validPath.empty() && validPath[0] == '/')
 		{
-			cigHandleDataAssertDynamicMessageImpl(
-				Development_GetAssetName(),
-				static_cast<EDevTeam>(34),
-				"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_MovieSceneNode.cpp:259;[BuildingBlocks] %s : MovieIndex outside of bounds of m_movieLengths array size, something has gone wrong with the calculations in MovieNode for '%s'",
-				"CBuildingBlocks_MovieSceneNode::RefreshValidPath",
-				GetName());
+			validPath.erase(0, 1);
 		}
-		else if (static_cast<size_t>(m_movieIndex) < m_movieList.size())
+
+		if (!validPath.empty() && gEnv->pCryPak->IsFileExist(validPath.c_str(), ICryPak::eFileLocation_Any))
 		{
-			candidatePath = m_movieList[static_cast<size_t>(m_movieIndex)];
+			m_validPath.Format("/%s", validPath.c_str());
 		}
 	}
 
-	if (m_validPath != candidatePath)
+	if (m_currentMovieLengthURL.IsValid() && std::strcmp(oldPath.c_str(), m_validPath.c_str()) != 0)
 	{
-		m_validPath = candidatePath;
-		SetDirty(0x80000uLL);
-		if (IBuildingBlocksMoviePlayer* const pPlayer = GetMoviePlayer())
+		if (IBindingsVariableService* const pService = m_pEnvironment->GetVariableService())
 		{
-			pPlayer->UpdatePath();
+			int64 movieDurationMs = 0;
+			if (m_movieList.empty())
+			{
+				gEnv->pSystem->LoadFlashVideoInfo(m_validPath.c_str(), &movieDurationMs);
+			}
+			else
+			{
+				if (m_movieIndex < 0 || static_cast<size_t>(m_movieIndex) >= m_movieLengths.size())
+				{
+					CRY_ASSERT_DATA(Development_GetAssetName(), static_cast<EDevTeam>(34), false, "[BuildingBlocks] %s : MovieIndex outside of bounds of m_movieLengths array size, something has gone wrong with the calculations in MovieNode for '%s'", "CBuildingBlocks_MovieSceneNode::RefreshValidPath", m_rDef->m_name.c_str());
+					return;
+				}
+				movieDurationMs = m_movieLengths[static_cast<size_t>(m_movieIndex)];
+			}
+			pService->RequestModifyVariable(m_currentMovieLengthURL, gEnv->pGame->GetClientActor(), movieDurationMs, true);
 		}
 	}
 }
@@ -316,105 +356,109 @@ void CBuildingBlocks_MovieSceneNode::OnRendererDeactivated()
 
 int CBuildingBlocks_MovieSceneNode::CalculateCurrentMovie(int64 elapsedTimeMs)
 {
-	if (m_movieList.empty() || m_movieLengths.empty())
+	int64 remainingMs = elapsedTimeMs;
+	if (m_totalMovieTime > 0)
 	{
-		return 0;
+		remainingMs = elapsedTimeMs % m_totalMovieTime;
 	}
 
-	if (m_totalMovieTime <= 0)
-	{
-		cigHandleDataAssertDynamicMessageImpl(
-			Development_GetAssetName(),
-			static_cast<EDevTeam>(34),
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_MovieSceneNode.cpp:396;[BuildingBlocks] %s : MovieIndex not calculated correctly, something has gone wrong with the calculations in MovieNode for '%s'",
-			"CBuildingBlocks_MovieSceneNode::CalculateCurrentMovie",
-			GetName());
-		return 0;
-	}
-
-	const int64 modTime = (m_rMovieDef != nullptr && m_rMovieDef->m_movieLooping)
-		? (elapsedTimeMs % m_totalMovieTime)
-		: elapsedTimeMs;
-
-	int64 accum = 0;
-	int idx = 0;
 	for (size_t i = 0; i < m_movieLengths.size(); ++i)
 	{
-		if (modTime < accum + m_movieLengths[i])
+		if (remainingMs - m_movieLengths[i] < 0)
 		{
-			m_movieStartOffset = modTime - accum;
-			idx = static_cast<int>(i);
-			break;
-		}
-		accum += m_movieLengths[i];
-		idx = static_cast<int>(i + 1);
-	}
-
-	if (IBindingsVariableService* const pService = m_pEnvironment ? m_pEnvironment->GetVariableService() : nullptr)
-	{
-		if (m_currentMovieIndexURL.IsValid())
-		{
-			if (!pService->RequestModifyVariable(m_currentMovieIndexURL, IEntityPtr(), static_cast<int64>(idx), true))
+			m_movieStartOffset = remainingMs;
+			if (m_currentMovieIndexURL.IsValid())
 			{
-				CryWarning(
-					VALIDATOR_MODULE_UI,
-					VALIDATOR_WARNING,
-					"[BuildingBlocks] MovieSceneNode : '%s' failed to find variable '%s'",
-					GetName(),
-					m_currentMovieIndexURL.GetDebugName());
+				if (IBindingsVariableService* const pService = m_pEnvironment->GetVariableService())
+				{
+					if (pService->FindVariable(m_currentMovieIndexURL) != nullptr)
+					{
+						pService->RequestModifyVariable(m_currentMovieIndexURL, gEnv->pGame->GetClientActor(), static_cast<int64>(i), true);
+					}
+					else
+					{
+						CryWarning(
+							VALIDATOR_MODULE_UI,
+							VALIDATOR_WARNING,
+							"[BuildingBlocks] MovieSceneNode : '%s' failed to find variable '%s'",
+							m_rDef->m_name.c_str(),
+							m_currentMovieIndexURL.GetDebugName());
+					}
+				}
 			}
+			return static_cast<int>(i);
 		}
+		remainingMs -= m_movieLengths[i];
 	}
 
-	return idx;
+	CRY_ASSERT_DATA(Development_GetAssetName(), static_cast<EDevTeam>(34), false, "[BuildingBlocks] %s : MovieIndex not calculated correctly, something has gone wrong with the calculations in MovieNode for '%s'", "CBuildingBlocks_MovieSceneNode::CalculateCurrentMovie", m_rDef->m_name.c_str());
+	return -1;
 }
 
 void CBuildingBlocks_MovieSceneNode::OnMovieFinished()
 {
-	if (!m_movieList.empty() && static_cast<size_t>(m_movieIndex + 1) < m_movieList.size())
-	{
-		++m_movieIndex;
-		RefreshValidPath();
-		if (IBuildingBlocksMoviePlayer* const pPlayer = GetMoviePlayer())
-		{
-			pPlayer->StartVideo(0.0f);
-		}
-		return;
-	}
-
-	if (m_movieCompleteURL.IsValid() && m_pEnvironment != nullptr)
+	if (m_movieCompleteURL.IsValid())
 	{
 		if (IBindingsVariableService* const pService = m_pEnvironment->GetVariableService())
 		{
-			if (!pService->CallTrigger(m_movieCompleteURL, IEntityPtr(), nullptr, 0))
+			if (pService->FindVariable(m_movieCompleteURL) != nullptr)
+			{
+				pService->RequestModifyVariable(m_movieCompleteURL, gEnv->pGame->GetClientActor(), true);
+			}
+			else
 			{
 				CryWarning(
 					VALIDATOR_MODULE_UI,
 					VALIDATOR_WARNING,
 					"[BuildingBlocks] MovieSceneNode : '%s' failed to find variable '%s'",
-					GetName(),
+					m_rDef->m_name.c_str(),
 					m_movieCompleteURL.GetDebugName());
 			}
+		}
+	}
+
+	if (!m_movieList.empty())
+	{
+		const CTimeValue currentTime = gEnv->pTimer->GetFrameStartTime(ITimer::ETIMER_GAME);
+		const CTimeValue timeStarted(static_cast<int64>(GetField(EBuildingBlocksIntegerField::MovieStartTimeMs)) * 10000LL);
+		const int nextIdx = CalculateCurrentMovie((currentTime - timeStarted).GetMilliSecondsAsInt64());
+		if (nextIdx == m_movieIndex || nextIdx < 0)
+		{
+			SetBoolFlag(0x10u, true);
+			RequestProcessPreparePhase(1u);
+		}
+		else
+		{
+			m_movieIndex = nextIdx;
+			if (static_cast<size_t>(m_movieIndex) >= m_movieList.size())
+			{
+				if (!m_rMovieDef->m_movieLooping)
+				{
+					return;
+				}
+				m_movieIndex = 0;
+			}
+
+			CryStackStringT<char, 512> pathStr("/");
+			pathStr.append(m_movieList[static_cast<size_t>(m_movieIndex)].c_str());
+			SetField(EBuildingBlocksStringField::MoviePath, CryStringT<char>(pathStr.c_str()), static_cast<EFieldModifyReason::Enum>(1));
 		}
 	}
 }
 
 void CBuildingBlocks_MovieSceneNode::OnPrepareUpdatePostStyle(bool isPrepareUpdatePhase)
 {
-	CBuildingBlocks_SceneNode::OnPrepareUpdatePostStyle(isPrepareUpdatePhase);
-
-	if (HasBoolFlag(0x10u) && !m_movieList.empty())
+	if (HasBoolFlag(0x10u))
 	{
 		const CTimeValue currentTime = gEnv->pTimer->GetFrameStartTime(ITimer::ETIMER_GAME);
-		const CTimeValue timeStarted(static_cast<int64>(GetField(static_cast<EBuildingBlocksIntegerField::Enum>(33))) * 10000LL);
-		const int64 elapsedMs = (currentTime - timeStarted).GetMilliSecondsAsInt64();
-		int nextIdx = CalculateCurrentMovie(elapsedMs);
+		const CTimeValue timeStarted(static_cast<int64>(GetField(EBuildingBlocksIntegerField::MovieStartTimeMs)) * 10000LL);
+		const int nextIdx = CalculateCurrentMovie((currentTime - timeStarted).GetMilliSecondsAsInt64());
 		if (nextIdx != m_movieIndex && nextIdx >= 0)
 		{
 			m_movieIndex = nextIdx;
 			if (static_cast<size_t>(m_movieIndex) >= m_movieList.size())
 			{
-				if (m_rMovieDef == nullptr || !m_rMovieDef->m_movieLooping)
+				if (!m_rMovieDef->m_movieLooping)
 				{
 					return;
 				}
@@ -428,6 +472,8 @@ void CBuildingBlocks_MovieSceneNode::OnPrepareUpdatePostStyle(bool isPrepareUpda
 				CryStringT<char>(pathStr.c_str()),
 				static_cast<EFieldModifyReason::Enum>(1));
 			RefreshValidPath();
+			SetDirty(0x80000uLL);
+			SetBoolFlag(0x10u, false);
 		}
 	}
 }
@@ -436,66 +482,66 @@ void CBuildingBlocks_MovieSceneNode::OnVariableUpdatedImpl(
 	const IBindingsVariable& rVariable,
 	const CBindingsURL& rStaticURL)
 {
-	CBuildingBlocks_SceneNode::OnVariableUpdatedImpl(rVariable, rStaticURL);
-
 	if (rStaticURL == m_offsetIndexURL && rVariable.IsRegistered())
 	{
 		const int64 delta = rVariable.AsInteger();
-		if (delta != 0 && !m_movieList.empty())
+		if (delta != 0)
 		{
 			const size_t listSize = m_movieList.size();
-			int movieIdx = static_cast<int>((static_cast<int64>(m_movieIndex) + delta + static_cast<int64>(listSize)) % static_cast<int64>(listSize));
+			const int targetIdx = static_cast<int>((static_cast<int64>(m_movieIndex) + delta + static_cast<int64>(listSize)) % static_cast<int64>(listSize));
 			int64 accumOffset = 0;
-			for (int i = 0; i < movieIdx; ++i)
+			for (int i = 0; i < targetIdx; ++i)
 			{
 				accumOffset += m_movieLengths[static_cast<size_t>(i)];
 			}
-			m_movieStartOffset = accumOffset;
-			const int64 nowMs = gEnv->pTimer->GetFrameStartTime(ITimer::ETIMER_GAME).GetMilliSecondsAsInt64();
-			SetMovieStartTime(nowMs - m_movieStartOffset);
+
+			const CTimeValue expectedMovieStartTime(accumOffset * 10000LL);
+			const int64 newStartMs = (gEnv->pTimer->GetFrameStartTime(ITimer::ETIMER_GAME) - expectedMovieStartTime).GetMilliSecondsAsInt64();
+			SetField(EBuildingBlocksIntegerField::MovieStartTimeMs, newStartMs, static_cast<EFieldModifyReason::Enum>(0));
+			OnMovieFinished();
+
+			if (IBindingsVariableService* const pService = m_pEnvironment->GetVariableService())
+			{
+				pService->RequestModifyVariable(m_offsetIndexURL, m_pEnvironment->GetHostPtr(), static_cast<int64>(0), true);
+			}
 		}
 		return;
 	}
 
 	if (rStaticURL == m_movieListContainerURL)
 	{
-		if (IBindingsVariableService* const pService = m_pEnvironment ? m_pEnvironment->GetVariableService() : nullptr)
+		if (IBindingsVariableService* const pService = m_pEnvironment->GetVariableService())
 		{
-			const CryStringT<char>& fieldVarURL = GetField(EBuildingBlocksStringField::MovieListVariableURL);
-			int movieIdx = m_movieIndex;
+			const size_t count = static_cast<size_t>(rVariable.AsInteger());
+			m_movieList.resize(count);
+			m_movieLengths.resize(count, 0);
+			int movieIdx = 0;
+			m_totalMovieTime = 0;
+			const CryStringT<char>& rVarURL = GetField(EBuildingBlocksStringField::MovieListVariableURL);
+
 			rVariable.VisitAddresses(
-				[this, pService, &fieldVarURL, &movieIdx](const CBindingsURL& rItemAddr) -> void
+				[this, pService, &rVarURL, &movieIdx](const CBindingsURL& rItemAddr) -> void
 				{
 					if (movieIdx < 0 || static_cast<size_t>(movieIdx) >= m_movieList.size())
 					{
-						cigHandleDataAssertDynamicMessageImpl(
-							Development_GetAssetName(),
-							static_cast<EDevTeam>(34),
-							"movieIdx < m_movieList.size();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_MovieSceneNode.cpp:525;[BuildingBlocks] %s : MovieIndex outside of bounds of m_movieList array size, something has gone wrong with the calculations in MovieNode for '%s'",
-							"CBuildingBlocks_MovieSceneNode::OnVariableUpdatedImpl::<lambda_1>::operator ()",
-							GetName());
+						CRY_ASSERT_DATA(Development_GetAssetName(), static_cast<EDevTeam>(34), false, "[BuildingBlocks] %s : MovieIndex outside of bounds of m_movieList array size, something has gone wrong with the calculations in MovieNode for '%s'", "CBuildingBlocks_MovieSceneNode::OnVariableUpdatedImpl::<lambda_1>::operator ()", m_rDef->m_name.c_str());
 						return;
 					}
 
-					const CBindingsURL subItemURL(rItemAddr, fieldVarURL.c_str());
+					const CBindingsURL subItemURL(rItemAddr, rVarURL.c_str());
 					if (const IBindingsVariable* const pSubVar = pService->FindVariable(subItemURL))
 					{
-						CryStringT<char> pathStr = pSubVar->AsString();
+						const CryStringT<char> pathStr = pSubVar->AsString();
 						m_movieList[static_cast<size_t>(movieIdx)] = pathStr;
-						if (gEnv && gEnv->pCryPak && !gEnv->pCryPak->IsFileExist(pathStr.c_str(), ICryPak::eFileLocation_Any))
+						if (!gEnv->pCryPak->IsFileExist(pathStr.c_str(), ICryPak::eFileLocation_Any))
 						{
-							cigHandleDataAssertDynamicMessageImpl(
-								Development_GetAssetName(),
-								static_cast<EDevTeam>(34),
-								"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_MovieSceneNode.cpp:542;[BuildingBlocks] Movie scene node hosted by entity '%s' Is pointing to a Bink movie which doesn't exist (%s).",
-								Development_GetAssetName(),
-								pathStr.c_str());
+							CRY_ASSERT_DATA(Development_GetAssetName(), static_cast<EDevTeam>(34), false, "[BuildingBlocks] Movie scene node hosted by entity '%s' Is pointing to a Bink movie which doesn't exist (%s).", Development_GetAssetName(), pathStr.c_str());
 						}
-						else if (gEnv && gEnv->pSystem)
+						else
 						{
 							int64 movieDurationMs = 0;
 							gEnv->pSystem->LoadFlashVideoInfo(pathStr.c_str(), &movieDurationMs);
-							if (movieDurationMs > 0 && static_cast<size_t>(movieIdx) < m_movieLengths.size())
+							if (movieDurationMs > 0)
 							{
 								m_movieLengths[static_cast<size_t>(movieIdx)] = movieDurationMs;
 								m_totalMovieTime += movieDurationMs;
@@ -504,6 +550,22 @@ void CBuildingBlocks_MovieSceneNode::OnVariableUpdatedImpl(
 					}
 					++movieIdx;
 				});
+
+			if (static_cast<size_t>(movieIdx) < count)
+			{
+				m_movieList.resize(static_cast<size_t>(movieIdx));
+				m_movieLengths.resize(static_cast<size_t>(movieIdx));
+			}
+
+			if (m_movieList.empty())
+			{
+				m_movieIndex = 0;
+				SetField(EBuildingBlocksStringField::MoviePath, CryStringT<char>(), static_cast<EFieldModifyReason::Enum>(1));
+			}
+			else
+			{
+				RefreshCurrentMovieListIndex(true);
+			}
 		}
 	}
 }
@@ -511,20 +573,61 @@ void CBuildingBlocks_MovieSceneNode::OnVariableUpdatedImpl(
 void CBuildingBlocks_MovieSceneNode::DebugGUI_AddParams(IDebugGUI& rDebugGUI, DebugGuiUser::SBuildingBlocks_AddParamsOptions& rOptions) const
 {
 	CBuildingBlocks_SceneNode::DebugGUI_AddParams(rDebugGUI, rOptions);
+
+	if (rDebugGUI.TreeNode(UniqueID(this, __LINE__), "Movie"))
+	{
+		if (m_movieList.empty())
+		{
+			const CryStringT<char>& rMoviePath = GetField(EBuildingBlocksStringField::MoviePath);
+			rDebugGUI.Text("File: %s", rMoviePath.empty() ? "<empty>" : rMoviePath.c_str());
+		}
+		else
+		{
+			const CTimeValue currentTime = gEnv->pTimer->GetFrameStartTime();
+			const CTimeValue timeStarted = CTimeValue(static_cast<int64>(GetField(EBuildingBlocksIntegerField::MovieStartTimeMs)) * 10000);
+			const int64 totalTimePlayedMs = (currentTime - timeStarted).GetMilliSecondsAsInt64();
+			const int64 modulatedTimePlayedMs = (m_totalMovieTime > 0) ? (totalTimePlayedMs % m_totalMovieTime) : 0;
+
+			rDebugGUI.Text("Current ServerTime: %lld", currentTime.GetValue());
+			rDebugGUI.Text("time Started playing: %lld", timeStarted.GetValue());
+			rDebugGUI.Text("Total Time Played : %lld", totalTimePlayedMs);
+			rDebugGUI.Text("Modulated Time Played : %lld", modulatedTimePlayedMs);
+
+			for (int i = 0; i < static_cast<int>(m_movieList.size()); ++i)
+			{
+				rDebugGUI.Text("Movie[%i] length : %lld", i, m_movieLengths[static_cast<size_t>(i)]);
+			}
+
+			rDebugGUI.Text(
+				"We are actually playing Movie[%i], with an offset of %lld\nthe MovieList a that index has filename: %s\n_Actual_ Playing movie filename: %s,",
+				m_movieIndex,
+				m_movieStartOffset,
+				m_movieList[static_cast<size_t>(m_movieIndex)].c_str(),
+				m_validPath.c_str());
+		}
+
+		rDebugGUI.Text("Playing: [%c]", GetField(EBuildingBlocksBooleanField::MoviePlaying) ? 'x' : ' ');
+		rDebugGUI.TreePop();
+	}
 }
 
 int64 CBuildingBlocks_MovieSceneNode::GetMovieOffset() const
 {
-	return m_movieStartOffset;
+	if (!m_movieList.empty())
+	{
+		return m_movieStartOffset;
+	}
+	return gEnv->pTimer->GetFrameStartTime(ITimer::ETIMER_GAME).GetValue() - GetField(EBuildingBlocksIntegerField::MovieStartTimeMs);
 }
 
 void CBuildingBlocks_MovieSceneNode::SetMovieStartTime(int64 startTimeMs)
 {
-	m_localServerTimeStartedAtMs = startTimeMs;
-	SetDirty(0x200000uLL);
-	if (IBuildingBlocksMoviePlayer* const pPlayer = GetMoviePlayer())
+	if (m_currentMovieStartTimeURL.IsValid())
 	{
-		pPlayer->UpdateTime();
+		if (IBindingsVariableService* const pService = m_pEnvironment->GetVariableService())
+		{
+			pService->RequestModifyVariable(m_currentMovieStartTimeURL, gEnv->pGame->GetClientActor(), startTimeMs, true);
+		}
 	}
 }
 
@@ -536,6 +639,16 @@ void CBuildingBlocks_MovieSceneNode::SetMovieDuration(int64 durationMs)
 		{
 			pService->RequestModifyVariable(m_currentMovieLengthURL, IEntityPtr(), durationMs, true);
 		}
+	}
+}
+
+void CBuildingBlocks_MovieSceneNode::OnRevived()
+{
+	m_processPrepareFlags |= 1u;
+	if ((m_updatePhaseEnabledFlags & 1u) == 0)
+	{
+		m_updatePhaseEnabledFlags |= 1u;
+		m_pEnvironment->RegisterForProcess(ESceneNodeProcessPhaseId::Prepare, this);
 	}
 }
 

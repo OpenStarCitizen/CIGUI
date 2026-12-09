@@ -20,7 +20,7 @@ namespace
 	{
 		if (static_cast<uint32>(field) >= static_cast<uint32>(Count))
 		{
-			cigHandleCodeAssertStaticMessage(assertMessage);
+			CRY_ASSERT_MESSAGE(false, "%s", assertMessage);
 			return;
 		}
 
@@ -56,7 +56,7 @@ void SBuildingBlocks_FieldTransitionNumberDef::AddToNumberFieldStyleData(std::ar
 		m_field,
 		this,
 		priority,
-		"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksFieldTransitions_def.cpp:55;EBuildingBlocksNumberField : Field out of bounds. Check data to ensure a valid field is set");
+		"EBuildingBlocksNumberField : Field out of bounds. Check data to ensure a valid field is set");
 }
 
 void SBuildingBlocks_FieldTransitionColorDef::ApplyTransition(CBuildingBlocks_SceneNode& rSceneNode) const
@@ -82,7 +82,7 @@ void SBuildingBlocks_FieldTransitionColorDef::AddToColorFieldStyleData(std::arra
 		m_field,
 		this,
 		priority,
-		"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksFieldTransitions_def.cpp:85;EBuildingBlocksColorField : Field out of bounds. Check data to ensure a valid field is set");
+		"EBuildingBlocksColorField : Field out of bounds. Check data to ensure a valid field is set");
 }
 
 class BuildingBlocksFieldTransitions_def_AutoRegister : public IDataCoreStructureAutoRegister
@@ -90,16 +90,10 @@ class BuildingBlocksFieldTransitions_def_AutoRegister : public IDataCoreStructur
 public:
 	virtual void Register() override
 	{
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage("IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:974;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (!pSystem || !pSystem->GetIDataCore())
-		{
-			cigHandleCodeAssertStaticMessage("GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:975;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(pSystem && pSystem->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 		SBuildingBlocks_FieldTransitionBaseDef::Register("BuildingBlocks_FieldTransitionBase", pDC, false);

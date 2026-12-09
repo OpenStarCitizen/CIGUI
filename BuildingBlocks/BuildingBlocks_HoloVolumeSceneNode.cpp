@@ -48,18 +48,10 @@ public:
 		CBuildingBlocks_HoloVolumeSceneNode::s_kNumberFieldUpdaterSettings[EBuildingBlocksNumberField::LocalCoordinateSpace] =
 			SStaticFieldUpdaterSettings(offsetof(CBuildingBlocks_HoloVolumeSceneNode, m_localCoordinateSpace), 4u, 0x200uLL, 0u, 0u, 0u, 0u);
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:974;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:975;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 		SBuildingBlocks_HoloVolumeWidgetDef::Register("BuildingBlocks_WidgetHoloVolume", pDC, false);
@@ -117,10 +109,7 @@ SBuildingBlocksPreviewSceneID CBuildingBlocks_HoloVolumeSceneNode::GetHostPrevie
 		}
 	}
 
-	cigHandleCodeAssertDynamicMessageImpl(
-		"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_HoloVolumeSceneNode.cpp:87;[BuildingBlocks] %s : invalid renderer for for widget '%s'",
-		"CBuildingBlocks_HoloVolumeSceneNode::GetHostPreviewSceneUID",
-		m_rDef->m_name.c_str());
+	CRY_ASSERT_MESSAGE(false, "[BuildingBlocks] %s : invalid renderer for for widget '%s'", "CBuildingBlocks_HoloVolumeSceneNode::GetHostPreviewSceneUID", m_rDef->m_name.c_str());
 
 	return SBuildingBlocksPreviewSceneID(SBuildingBlocks_PreviewSceneWorldRootDef::GetInstance(), nullptr);
 }

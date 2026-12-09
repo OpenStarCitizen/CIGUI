@@ -211,12 +211,7 @@ void CBuildingBlocks_SlicePrimitiveRenderer::Update()
 
 void CBuildingBlocks_SlicePrimitiveRenderer::OnActivate()
 {
-	if (m_pPrim != nullptr)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_pPrim == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_SlicePrimitiveRenderer.cpp:155;[BuildingBlocks] : %s Already created primitive",
-			"CBuildingBlocks_SlicePrimitiveRenderer::OnActivate");
-	}
+	CRY_ASSERT_MESSAGE(m_pPrim == nullptr, "[BuildingBlocks] : %s Already created primitive", "CBuildingBlocks_SlicePrimitiveRenderer::OnActivate");
 
 	m_pPrim = new SPrimitiveSegmentedQuad();
 	if (m_pPrim != nullptr)

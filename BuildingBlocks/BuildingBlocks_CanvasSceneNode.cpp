@@ -62,21 +62,10 @@ public:
 	{
 		CBuildingBlocks_CanvasSceneNode::StaticInitialize();
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:"
-				"982;Datacore Enums must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Enums must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:983"
-				";Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct "
-				"in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 
@@ -92,20 +81,9 @@ public:
 			sizingMethodValues,
 			"EBuildingBlocks_CanvasWidgetSizingMethod");
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:"
-				"974;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
-		if (gEnv == nullptr || gEnv->pSystem == nullptr || gEnv->pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:975"
-				";Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct "
-				"in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		SBuildingBlocks_WidgetCanvasDef::Register(
 			SBuildingBlocks_WidgetCanvasDef::TypeName(),
@@ -127,10 +105,7 @@ IEntityComponentUIBindingsConsumer* Bindings_GetConsumerOrigin(
 
 	if (pHostConsumer == nullptr)
 	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"pHostConsumer;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp:"
-			"135;[BuildingBlocks] Attempting to find Linked Consumer @ '%s' without a host",
-			rOriginURL.GetDebugString());
+		CRY_ASSERT_MESSAGE(false, "[BuildingBlocks] Attempting to find Linked Consumer @ '%s' without a host", rOriginURL.GetDebugString());
 		return pHostConsumer;
 	}
 
@@ -634,7 +609,7 @@ void CBuildingBlocks_CanvasSceneNode::StaticInitialize()
 
 void CBuildingBlocks_CanvasSceneNode::OnCallFunction(uint8 functionID)
 {
-	if (functionID == 32)
+	if (functionID == 16 || functionID == 32)
 	{
 		UpdateSizingMethod();
 		return;
@@ -725,15 +700,7 @@ void CBuildingBlocks_CanvasSceneNode::OnCallFunction(uint8 functionID)
 				break;
 			}
 
-			if (!found)
-			{
-				cigHandleDataAssertDynamicMessageImpl(
-					Development_GetAssetName(),
-					UITech,
-					"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp:479;Service variable '%s' not found for node '%s'",
-					paramURL.GetDebugString(),
-					m_rDef->m_name.c_str());
-			}
+			CRY_ASSERT_DATA(Development_GetAssetName(), UITech, found, "Service variable '%s' not found for node '%s'", paramURL.GetDebugString(), m_rDef->m_name.c_str());
 		}
 		return;
 	}
@@ -762,35 +729,20 @@ void CBuildingBlocks_CanvasSceneNode::OnPostInitialize()
 			}
 		}
 	}
-
-	if (GetField(EBuildingBlocksBooleanField::Instantiated) && m_childNode == nullptr)
-	{
-		m_doInstantiate = true;
-	}
 }
 
 void CBuildingBlocks_CanvasSceneNode::PostCreateBindingsOperations()
 {
-	if (IBindingsVariableService* const pVarService = m_pEnvironment->GetVariableService())
+	InstantiateCanvas();
+
+	const uint16 flagsToClear[3] = { 0x100u, 0x200u, 0x800u };
+	for (const uint16 flag : flagsToClear)
 	{
-		const CryStringT<char>& rUrlOptional = GetField(EBuildingBlocksStringField::URLOptional);
-		if (!rUrlOptional.empty())
+		m_processPrepareFlags &= ~flag;
+		if (m_processPrepareFlags == 0)
 		{
-			AddAsListener(rUrlOptional, m_urlOptional, pVarService);
-			m_doInstantiate = true;
+			DisableUpdatePhase(Prepare);
 		}
-	}
-
-	if (m_doInstantiate && !HasBoolFlag(ePreCulled))
-	{
-		InstantiateCanvas();
-		m_doInstantiate = false;
-	}
-
-	if (m_updatePhaseEnabledFlags & 1)
-	{
-		m_updatePhaseEnabledFlags &= ~1u;
-		m_pEnvironment->UnregisterForProcess(Prepare, *this);
 	}
 }
 
@@ -1039,9 +991,7 @@ void CBuildingBlocks_CanvasSceneNode::UpdateBooleanField(EBuildingBlocksBooleanF
 
 	if (static_cast<uint32>(field) > 83u)
 	{
-		cigHandleCodeAssertStaticMessage(
-			"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp"
-			":754;EBuildingBlocksBooleanField : Field out of bounds. Check data to ensure a valid field is set");
+		CRY_ASSERT_MESSAGE(false, "EBuildingBlocksBooleanField : Field out of bounds. Check data to ensure a valid field is set");
 		return;
 	}
 
@@ -1075,9 +1025,7 @@ void CBuildingBlocks_CanvasSceneNode::UpdateIntegerField(EBuildingBlocksIntegerF
 
 	if (static_cast<uint32>(field) > 65u)
 	{
-		cigHandleCodeAssertStaticMessage(
-			"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp"
-			":783;EBuildingBlocksIntegerField : Field out of bounds. Check data to ensure a valid field is set");
+		CRY_ASSERT_MESSAGE(false, "EBuildingBlocksIntegerField : Field out of bounds. Check data to ensure a valid field is set");
 		return;
 	}
 
@@ -1111,9 +1059,7 @@ void CBuildingBlocks_CanvasSceneNode::UpdateNumberField(EBuildingBlocksNumberFie
 
 	if (static_cast<uint32>(field) > 146u)
 	{
-		cigHandleCodeAssertStaticMessage(
-			"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp"
-			":812;EBuildingBlocksNumberField : Field out of bounds. Check data to ensure a valid field is set");
+		CRY_ASSERT_MESSAGE(false, "EBuildingBlocksNumberField : Field out of bounds. Check data to ensure a valid field is set");
 		return;
 	}
 
@@ -1147,9 +1093,7 @@ void CBuildingBlocks_CanvasSceneNode::UpdateStringField(EBuildingBlocksStringFie
 
 	if (static_cast<uint32>(field) > 56u)
 	{
-		cigHandleCodeAssertStaticMessage(
-			"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp"
-			":841;EBuildingBlocksStringField : Field out of bounds. Check data to ensure a valid field is set");
+		CRY_ASSERT_MESSAGE(false, "EBuildingBlocksStringField : Field out of bounds. Check data to ensure a valid field is set");
 		return;
 	}
 
@@ -1183,9 +1127,7 @@ void CBuildingBlocks_CanvasSceneNode::UpdateLocalizationField(EBuildingBlocksLoc
 
 	if (static_cast<uint32>(field) > 11u)
 	{
-		cigHandleCodeAssertStaticMessage(
-			"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp"
-			":870;EBuildingBlocksLocalizationField : Field out of bounds. Check data to ensure a valid field is set");
+		CRY_ASSERT_MESSAGE(false, "EBuildingBlocksLocalizationField : Field out of bounds. Check data to ensure a valid field is set");
 		return;
 	}
 
@@ -1219,9 +1161,7 @@ void CBuildingBlocks_CanvasSceneNode::UpdateColorField(EBuildingBlocksColorField
 
 	if (static_cast<uint32>(field) > 26u)
 	{
-		cigHandleCodeAssertStaticMessage(
-			"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp"
-			":899;EBuildingBlocksColorField : Field out of bounds. Check data to ensure a valid field is set");
+		CRY_ASSERT_MESSAGE(false, "EBuildingBlocksColorField : Field out of bounds. Check data to ensure a valid field is set");
 		return;
 	}
 
@@ -1249,9 +1189,7 @@ void CBuildingBlocks_CanvasSceneNode::InitializeBooleanParamField(EBuildingBlock
 {
 	if (static_cast<uint32>(parameter) >= static_cast<uint32>(EBuildingBlocksComponentParameter::COUNT))
 	{
-		cigHandleCodeAssertStaticMessage(
-			"bbParamIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp"
-			":926;EBuildingBlocksComponentParameter : Param-field mapping - requested value is out of bounds.");
+		CRY_ASSERT_MESSAGE(false, "EBuildingBlocksComponentParameter : Param-field mapping - requested value is out of bounds.");
 		return;
 	}
 
@@ -1269,9 +1207,7 @@ void CBuildingBlocks_CanvasSceneNode::InitializeIntegerParamField(EBuildingBlock
 {
 	if (static_cast<uint32>(parameter) >= static_cast<uint32>(EBuildingBlocksComponentParameter::COUNT))
 	{
-		cigHandleCodeAssertStaticMessage(
-			"bbParamIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp"
-			":938;EBuildingBlocksComponentParameter : Param-field mapping - requested value is out of bounds.");
+		CRY_ASSERT_MESSAGE(false, "EBuildingBlocksComponentParameter : Param-field mapping - requested value is out of bounds.");
 		return;
 	}
 
@@ -1289,9 +1225,7 @@ void CBuildingBlocks_CanvasSceneNode::InitializeNumberParamField(EBuildingBlocks
 {
 	if (static_cast<uint32>(parameter) >= static_cast<uint32>(EBuildingBlocksComponentParameter::COUNT))
 	{
-		cigHandleCodeAssertStaticMessage(
-			"bbParamIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp"
-			":950;EBuildingBlocksComponentParameter : Param-field mapping - requested value is out of bounds.");
+		CRY_ASSERT_MESSAGE(false, "EBuildingBlocksComponentParameter : Param-field mapping - requested value is out of bounds.");
 		return;
 	}
 
@@ -1309,9 +1243,7 @@ void CBuildingBlocks_CanvasSceneNode::InitializeStringParamField(EBuildingBlocks
 {
 	if (static_cast<uint32>(parameter) >= static_cast<uint32>(EBuildingBlocksComponentParameter::COUNT))
 	{
-		cigHandleCodeAssertStaticMessage(
-			"bbParamIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp"
-			":962;EBuildingBlocksComponentParameter : Param-field mapping - requested value is out of bounds.");
+		CRY_ASSERT_MESSAGE(false, "EBuildingBlocksComponentParameter : Param-field mapping - requested value is out of bounds.");
 		return;
 	}
 
@@ -1329,9 +1261,7 @@ void CBuildingBlocks_CanvasSceneNode::InitializeLocalizationParamField(EBuilding
 {
 	if (static_cast<uint32>(parameter) >= static_cast<uint32>(EBuildingBlocksComponentParameter::COUNT))
 	{
-		cigHandleCodeAssertStaticMessage(
-			"bbParamIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp"
-			":974;EBuildingBlocksComponentParameter : Param-field mapping - requested value is out of bounds.");
+		CRY_ASSERT_MESSAGE(false, "EBuildingBlocksComponentParameter : Param-field mapping - requested value is out of bounds.");
 		return;
 	}
 
@@ -1349,9 +1279,7 @@ void CBuildingBlocks_CanvasSceneNode::InitializeColorParamField(EBuildingBlocksC
 {
 	if (static_cast<uint32>(parameter) >= static_cast<uint32>(EBuildingBlocksComponentParameter::COUNT))
 	{
-		cigHandleCodeAssertStaticMessage(
-			"bbParamIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CanvasSceneNode.cpp"
-			":986;EBuildingBlocksComponentParameter : Param-field mapping - requested value is out of bounds.");
+		CRY_ASSERT_MESSAGE(false, "EBuildingBlocksComponentParameter : Param-field mapping - requested value is out of bounds.");
 		return;
 	}
 
@@ -1368,13 +1296,7 @@ void CBuildingBlocks_CanvasSceneNode::InitializeColorParamField(EBuildingBlocksC
 EBuildingBlocks_CanvasWidgetSizingMethod::Enum CBuildingBlocks_CanvasSceneNode::GetSizingMethodAsEnum() const
 {
 	const int64 value = GetField(EBuildingBlocksIntegerField::CanvasWidgetSizingMethod);
-	if (value < 0 || value >= 2)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"GetField(EInteger::CanvasWidgetSizingMethod) >= 0 && GetField(EInteger::CanvasWidgetSizingMethod) < EBuildingBlocks_"
-			"CanvasWidgetSizingMethod::COUNT;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_"
-			"CanvasSceneNode.cpp:998;EBuildingBlocks_CanvasWidgetSizingMethod : Type out of bounds");
-	}
+	CRY_ASSERT_MESSAGE(!(value < 0 || value >= 2), "EBuildingBlocks_CanvasWidgetSizingMethod : Type out of bounds");
 	return static_cast<EBuildingBlocks_CanvasWidgetSizingMethod::Enum>(value);
 }
 

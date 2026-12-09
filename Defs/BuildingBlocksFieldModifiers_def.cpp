@@ -21,7 +21,7 @@ namespace
 	{
 		if (static_cast<uint32>(field) >= static_cast<uint32>(Count))
 		{
-			cigHandleCodeAssertStaticMessage(assertMessage);
+			CRY_ASSERT_MESSAGE(false, "%s", assertMessage);
 			return;
 		}
 
@@ -43,17 +43,11 @@ void SBuildingBlocks_FieldModifierBooleanDef::ApplyStyleModifier(CBuildingBlocks
 {
 	if (m_field == EBuildingBlocksBooleanField::Disabled)
 	{
-		cigHandleDataAssertStaticMessage(
-			"Boolean Field Modifier",
-			EDevTeam::UITech,
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksFieldModifiers_def.cpp:41;[BuildingBlocks] Disabled : This field should not be set through the style sheet! Use bindings operations instead.");
+		CRY_ASSERT_DATA("Boolean Field Modifier", EDevTeam::UITech, false, "[BuildingBlocks] Disabled : This field should not be set through the style sheet! Use bindings operations instead.");
 	}
 	else if (m_field == EBuildingBlocksBooleanField::Selected)
 	{
-		cigHandleDataAssertStaticMessage(
-			"Boolean Field Modifier",
-			EDevTeam::UITech,
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksFieldModifiers_def.cpp:46;[BuildingBlocks] Selected : This field should not be set through the style sheet! Use bindings operations instead.");
+		CRY_ASSERT_DATA("Boolean Field Modifier", EDevTeam::UITech, false, "[BuildingBlocks] Selected : This field should not be set through the style sheet! Use bindings operations instead.");
 	}
 	else
 	{
@@ -81,7 +75,7 @@ void SBuildingBlocks_FieldModifierBooleanDef::AddToBooleanFieldStyleData(std::ar
 		m_field,
 		this,
 		priority,
-		"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksFieldModifiers_def.cpp:68;EBuildingBlocksBooleanField : Field out of bounds. Check data to ensure a valid field is set");
+		"EBuildingBlocksBooleanField : Field out of bounds. Check data to ensure a valid field is set");
 }
 
 void SBuildingBlocks_FieldModifierBooleanDef::DebugGUI_FetchInfo(DebugGuiUser::SBuildingBlocks_FieldModifierInfo& rInfo) const
@@ -107,7 +101,7 @@ void SBuildingBlocks_FieldModifierIntegerDef::AddToIntegerFieldStyleData(std::ar
 		m_field,
 		this,
 		priority,
-		"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksFieldModifiers_def.cpp:91;EBuildingBlocksIntegerField : Field out of bounds. Check data to ensure a valid field is set");
+		"EBuildingBlocksIntegerField : Field out of bounds. Check data to ensure a valid field is set");
 }
 
 void SBuildingBlocks_FieldModifierIntegerDef::DebugGUI_FetchInfo(DebugGuiUser::SBuildingBlocks_FieldModifierInfo& rInfo) const
@@ -133,7 +127,7 @@ void SBuildingBlocks_FieldModifierNumberDef::AddToNumberFieldStyleData(std::arra
 		m_field,
 		this,
 		priority,
-		"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksFieldModifiers_def.cpp:114;EBuildingBlocksNumberField : Field out of bounds. Check data to ensure a valid field is set");
+		"EBuildingBlocksNumberField : Field out of bounds. Check data to ensure a valid field is set");
 }
 
 void SBuildingBlocks_FieldModifierNumberDef::DebugGUI_FetchInfo(DebugGuiUser::SBuildingBlocks_FieldModifierInfo& rInfo) const
@@ -159,7 +153,7 @@ void SBuildingBlocks_FieldModifierStringDef::AddToStringFieldStyleData(std::arra
 		m_field,
 		this,
 		priority,
-		"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksFieldModifiers_def.cpp:137;EBuildingBlocksStringField : Field out of bounds. Check data to ensure a valid field is set");
+		"EBuildingBlocksStringField : Field out of bounds. Check data to ensure a valid field is set");
 }
 
 void SBuildingBlocks_FieldModifierStringDef::DebugGUI_FetchInfo(DebugGuiUser::SBuildingBlocks_FieldModifierInfo& rInfo) const
@@ -185,7 +179,7 @@ void SBuildingBlocks_FieldModifierLocalizationDef::AddToLocalizationFieldStyleDa
 		m_field,
 		this,
 		priority,
-		"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksFieldModifiers_def.cpp:160;EBuildingBlocksLocalizationField : Field out of bounds. Check data to ensure a valid field is set");
+		"EBuildingBlocksLocalizationField : Field out of bounds. Check data to ensure a valid field is set");
 }
 
 void SBuildingBlocks_FieldModifierLocalizationDef::DebugGUI_FetchInfo(DebugGuiUser::SBuildingBlocks_FieldModifierInfo& rInfo) const
@@ -214,7 +208,7 @@ void SBuildingBlocks_FieldModifierColorDef::AddToColorFieldStyleData(std::array<
 		m_field,
 		this,
 		priority,
-		"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksFieldModifiers_def.cpp:183;EBuildingBlocksColorField : Field out of bounds. Check data to ensure a valid field is set");
+		"EBuildingBlocksColorField : Field out of bounds. Check data to ensure a valid field is set");
 }
 
 void SBuildingBlocks_FieldModifierColorDef::DebugGUI_FetchInfo(DebugGuiUser::SBuildingBlocks_FieldModifierInfo& rInfo) const
@@ -258,7 +252,7 @@ void SBuildingBlocks_FieldModifierEnumeratedDef::AddToIntegerFieldStyleData(std:
 			m_field.Get().GetField(),
 			this,
 			priority,
-			"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksFieldModifiers_def.cpp:219;EBuildingBlocksIntegerField : Field out of bounds. Check data to ensure a valid field is set");
+			"EBuildingBlocksIntegerField : Field out of bounds. Check data to ensure a valid field is set");
 	}
 }
 
@@ -302,7 +296,7 @@ void SBuildingBlocks_FieldModifierRecordRefDef::AddToStringFieldStyleData(std::a
 			m_field.Get().GetField(),
 			this,
 			priority,
-			"bbFieldIsValid;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\Defs/BuildingBlocksFieldModifiers_def.cpp:256;EBuildingBlocksStringField : Field out of bounds. Check data to ensure a valid field is set");
+			"EBuildingBlocksStringField : Field out of bounds. Check data to ensure a valid field is set");
 	}
 }
 
@@ -333,16 +327,10 @@ class BuildingBlocksFieldModifiers_def_AutoRegister : public IDataCoreStructureA
 public:
 	virtual void Register() override
 	{
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage("IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:974;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (!pSystem || !pSystem->GetIDataCore())
-		{
-			cigHandleCodeAssertStaticMessage("GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:975;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(pSystem && pSystem->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 		SBuildingBlocks_FieldModifierBaseDef::Register("BuildingBlocks_FieldModifierBase", pDC, false);

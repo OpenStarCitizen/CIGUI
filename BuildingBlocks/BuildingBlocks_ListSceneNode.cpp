@@ -3,6 +3,7 @@
 
 #include "BindingsDynamicURL.h"
 #include "BindingsNodeBase.h"
+#include "BuildingBlocks/BuildingBlocks_FlashService.h"
 #include "BuildingBlocks/BuildingBlocks_Helpers.h"
 #include "BuildingBlocks/Policies/BuildingBlocks_UnidirectionalScrollerPolicy.h"
 #include "CIGUI.h"
@@ -30,18 +31,10 @@ public:
 	{
 		CBuildingBlocks_ListSceneNode::StaticInitialize();
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:178;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:179;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 		static SRecordCreator<SBuildingBlocks_WidgetListDef> creator;
@@ -119,20 +112,15 @@ SBuildingBlocks_IndexVariableService::~SBuildingBlocks_IndexVariableService()
 
 IBindingsNode* SBuildingBlocks_IndexVariableService::FindListenerNode(const CBindingsURL& rVariableURL, bool isTimestamp) const
 {
-	if (!rVariableURL.IsValid())
+	if (m_indexVariables.find(rVariableURL) != m_indexVariables.end())
 	{
-		cigHandleDataAssertDynamicMessageImpl(
-			nullptr,
-			static_cast<EDevTeam>(34),
-			"rVariableURL.IsValid();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:126;[Bindings] %s : Attempting to create an invalid dynamic Node on IndexVariableService",
-			"SBuildingBlocks_IndexVariableService::FindListenerNode");
+		CRY_ASSERT_DATA(nullptr, static_cast<EDevTeam>(34), rVariableURL.IsValid(), "[Bindings] %s : Attempting to create an invalid dynamic Node on IndexVariableService", "SBuildingBlocks_IndexVariableService::FindListenerNode");
+		const std::unordered_map<CBindingsURL, IBindingsNode*>::const_iterator it = m_variableObservers.find(rVariableURL);
+		if (it != m_variableObservers.end())
+		{
+			return it->second;
+		}
 		return nullptr;
-	}
-
-	const std::unordered_map<CBindingsURL, IBindingsNode*>::const_iterator it = m_variableObservers.find(rVariableURL);
-	if (it != m_variableObservers.end())
-	{
-		return it->second;
 	}
 
 	return (m_pParentVariableService != nullptr) ? m_pParentVariableService->FindListenerNode(rVariableURL, isTimestamp) : nullptr;
@@ -143,11 +131,7 @@ IBindingsNode* SBuildingBlocks_IndexVariableService::GetOrCreateListenerNode(con
 	const CBindingsURL& rVariableURL = rDynamicURL.GetStaticURL();
 	if (!rVariableURL.IsValid())
 	{
-		cigHandleDataAssertDynamicMessageImpl(
-			nullptr,
-			static_cast<EDevTeam>(34),
-			"rVariableURL.IsValid();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:145;[Bindings] %s : Attempting to create an invalid dynamic Node on IndexVariableService",
-			"SBuildingBlocks_IndexVariableService::GetOrCreateListenerNode");
+		CRY_ASSERT_DATA(nullptr, static_cast<EDevTeam>(34), false, "[Bindings] %s : Attempting to create an invalid dynamic Node on IndexVariableService", "SBuildingBlocks_IndexVariableService::GetOrCreateListenerNode");
 		return nullptr;
 	}
 
@@ -168,11 +152,7 @@ IBindingsNode* SBuildingBlocks_IndexVariableService::GetOrCreateListenerNode(con
 {
 	if (!rVariableURL.IsValid())
 	{
-		cigHandleDataAssertDynamicMessageImpl(
-			nullptr,
-			static_cast<EDevTeam>(34),
-			"staticURL.IsValid();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:168;[Bindings] %s : Attempting to create an invalid dynamic Node on IndexVariableService",
-			"SBuildingBlocks_IndexVariableService::GetOrCreateListenerNode");
+		CRY_ASSERT_DATA(nullptr, static_cast<EDevTeam>(34), false, "[Bindings] %s : Attempting to create an invalid dynamic Node on IndexVariableService", "SBuildingBlocks_IndexVariableService::GetOrCreateListenerNode");
 		return nullptr;
 	}
 
@@ -197,11 +177,7 @@ void SBuildingBlocks_IndexVariableService::AddVariableListener(const CBindingsDy
 	{
 		if (IBindingsNode* const pNode = GetOrCreateListenerNode(rStaticURL, false))
 		{
-			pListener->AddVariableNotifier(*this, rStaticURL);
-			pNode->AddListener(pListener);
-		}
-		if (pListener != nullptr)
-		{
+			RegisterVariableListener(*pNode, rStaticURL, pListener);
 			pListener->OnVariableUpdated(varIt->second, rStaticURL);
 		}
 		return;
@@ -220,11 +196,7 @@ void SBuildingBlocks_IndexVariableService::AddVariableListener(const CBindingsUR
 	{
 		if (IBindingsNode* const pNode = GetOrCreateListenerNode(rVariableURL, false))
 		{
-			pListener->AddVariableNotifier(*this, rVariableURL);
-			pNode->AddListener(pListener);
-		}
-		if (pListener != nullptr)
-		{
+			RegisterVariableListener(*pNode, rVariableURL, pListener);
 			pListener->OnVariableUpdated(varIt->second, rVariableURL);
 		}
 		return;
@@ -287,21 +259,22 @@ void SBuildingBlocks_IndexVariableService::RegisterVariableListener(
 
 void SBuildingBlocks_IndexVariableService::PublishVariable(const CBindingsURL& rVariableURL)
 {
+	if (m_pParentVariableService == nullptr)
+	{
+		return;
+	}
+
 	const std::unordered_map<CBindingsURL, SBindingsVariantVariable>::const_iterator varIt = m_indexVariables.find(rVariableURL);
 	if (varIt != m_indexVariables.end())
 	{
-		const std::unordered_map<CBindingsURL, IBindingsNode*>::const_iterator obsIt = m_variableObservers.find(rVariableURL);
-		if (obsIt != m_variableObservers.end() && obsIt->second != nullptr)
+		if (IBindingsNode* const pNode = FindListenerNode(rVariableURL, false))
 		{
-			obsIt->second->PublishVariable(varIt->second);
+			pNode->PublishVariable(varIt->second);
 		}
 		return;
 	}
 
-	if (m_pParentVariableService != nullptr)
-	{
-		m_pParentVariableService->PublishVariable(rVariableURL);
-	}
+	m_pParentVariableService->PublishVariable(rVariableURL);
 }
 
 void SBuildingBlocks_IndexVariableService::AddPulledVariable(const CBindingsURL& rVariableURL)
@@ -448,23 +421,51 @@ void SBuildingBlocks_IndexVariableService::DebugGUI_ForEachServiceVariable(
 	}
 }
 
-void SBuildingBlocks_IndexVariableService::ResizeIndexedItemMap(uint64 size)
+void SBuildingBlocks_IndexVariableService::ResizeIndexedItemMap(uint16 newCount)
 {
-	for (uint64 i = 0; i < size; ++i)
+	CryStackStringT<char, 512> itemPathFormat("[%04llu]");
+	itemPathFormat.append("/%s");
+	CryStackStringT<char, 512> formattedPath;
+
+	const size_t currentSize = m_indexVariables.size();
+	if (static_cast<size_t>(newCount) < currentSize)
 	{
-		CryStackStringT<char, 64> itemName;
-		itemName.Format("[%04llu]", static_cast<unsigned long long>(i));
-
-		CryStackStringT<char, 128> indexPath;
-		indexPath.Format("%s/%s", itemName.c_str(), "__listindex__");
-
-		const CBindingsURL itemNamespace(m_namespace, itemName.c_str());
-		const CBindingsURL listIndexURL(itemNamespace, "__listindex__");
-		SBindingsVariantVariable& rVar = m_indexVariables[listIndexURL];
-		rVar.SetURL(listIndexURL);
-		rVar.SetValue(static_cast<int64>(i));
-		PublishVariable(listIndexURL);
+		for (uint16 idx = newCount; static_cast<size_t>(idx) < m_indexVariables.size(); ++idx)
+		{
+			formattedPath.Format(itemPathFormat.c_str(), static_cast<uint64>(idx), "__listindex__");
+			const CBindingsURL itemURL(m_namespace, formattedPath.c_str());
+			const std::unordered_map<CBindingsURL, SBindingsVariantVariable>::iterator varIt = m_indexVariables.find(itemURL);
+			if (varIt != m_indexVariables.end())
+			{
+				const std::unordered_map<CBindingsURL, IBindingsNode*>::const_iterator obsIt = m_variableObservers.find(itemURL);
+				if (obsIt == m_variableObservers.end() || obsIt->second == nullptr || !obsIt->second->HasListeners())
+				{
+					m_indexVariables.erase(varIt);
+				}
+			}
+		}
 	}
+	else if (static_cast<size_t>(newCount) > currentSize)
+	{
+		for (uint16 idx = static_cast<uint16>(currentSize); idx < newCount; ++idx)
+		{
+			formattedPath.Format(itemPathFormat.c_str(), static_cast<uint64>(idx), "__listindex__");
+			const CBindingsURL itemURL(m_namespace, formattedPath.c_str());
+			SBindingsVariantVariable varValue;
+			varValue.SetValue(static_cast<int64>(idx));
+			const std::pair<std::unordered_map<CBindingsURL, SBindingsVariantVariable>::iterator, bool> inserted =
+				m_indexVariables.emplace(itemURL, varValue);
+			if (inserted.second)
+			{
+				inserted.first->second.SetURL(itemURL);
+			}
+		}
+	}
+}
+
+void SBuildingBlocks_IndexVariableService::ClearIndexedItemMap()
+{
+	m_indexVariables.clear();
 }
 
 void SBuildingBlocks_IndexVariableService::SetNamespace(const CBindingsURL& rNamespace)
@@ -474,8 +475,9 @@ void SBuildingBlocks_IndexVariableService::SetNamespace(const CBindingsURL& rNam
 
 SBuildingBlocksIndexEnvironment::SBuildingBlocksIndexEnvironment(
 	IBuildingBlocksCanvasEnvironment& rParentEnv,
-	const CBindingsURL& rNamespace)
-	: SBuildingBlocks_BaseEnvironment(rParentEnv)
+	const CBindingsURL& rNamespace,
+	int layer)
+	: SBuildingBlocks_BaseEnvironment(rParentEnv, layer)
 	, m_pIndexVariableService(new SBuildingBlocks_IndexVariableService(rParentEnv.GetVariableService(), rNamespace))
 {
 }
@@ -546,14 +548,44 @@ CBuildingBlocks_ListSceneNode::CBuildingBlocks_ListSceneNode(
 	, m_rListDef(&rDef)
 {
 	m_selectionActivationEvent = rDef.m_selectionActivationEvent;
-	m_pElementsEnvironment = std::make_unique<SBuildingBlocksIndexEnvironment>(GetEffectiveEnvironment(), rNamespaceURL);
+	ObtainInputEventObject();
+	RequestProcessPreparePhase(0x1F00u);
+	m_pElementsEnvironment = std::make_unique<SBuildingBlocksIndexEnvironment>(*m_pEnvironment, CBindingsURL(), m_rDef->m_layer);
 
-	if (IActionMapManager* const pActionMapMgr = (gEnv && gEnv->pGame && gEnv->pGame->GetIGameFramework())
-		? gEnv->pGame->GetIGameFramework()->GetIActionMapManager()
-		: nullptr)
+	if (m_pEnvironment->IsNodeCachingEnabled() && m_rListDef->m_preCacheAmount != 0)
 	{
-		pActionMapMgr->AddExtraActionListener(this, "PrimaryTab");
-		pActionMapMgr->AddExtraActionListener(this, "SecondaryTab");
+		IBuildingBlocksJobManager& rJobManager = GetEffectiveEnvironment().GetJobManager();
+		for (uint16 i = 0; i < m_rListDef->m_preCacheAmount; ++i)
+		{
+			rJobManager.AddJob(
+				*this,
+				[this]() -> void
+				{
+					if (const SBuildingBlocks_WidgetBaseDef* const pTargetDef = m_rListDef->m_target.Get())
+					{
+						CBuildingBlocks_SceneNode* pNode = GetEffectiveEnvironment().CreateNode(
+							*pTargetDef,
+							nullptr,
+							CBindingsURL(),
+							IBuildingBlocksCanvasEnvironment::eDIF_None);
+						if (pNode != nullptr && !m_pElementsEnvironment->AddNodeToCache(pNode))
+						{
+							CBuildingBlocks_SceneNode::DeleteNode(pNode);
+						}
+					}
+				});
+		}
+	}
+
+	if (m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::PrimaryTab
+		|| m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::SecondaryTab)
+	{
+		if (IActionMapManager* const pActionMapMgr = (gEnv && gEnv->pGame && gEnv->pGame->GetIGameFramework())
+			? gEnv->pGame->GetIGameFramework()->GetIActionMapManager()
+			: nullptr)
+		{
+			pActionMapMgr->AddExtraActionListener(this, "CBuildingBlocks_ListSceneNode::CBuildingBlocks_ListSceneNode", 's', true, -1);
+		}
 	}
 }
 
@@ -565,12 +597,16 @@ CBuildingBlocks_ListSceneNode::~CBuildingBlocks_ListSceneNode()
 		m_populateJobId = 0;
 	}
 
-	if (IActionMapManager* const pActionMapMgr = (gEnv && gEnv->pGame && gEnv->pGame->GetIGameFramework())
-		? gEnv->pGame->GetIGameFramework()->GetIActionMapManager()
-		: nullptr)
+	if (m_rListDef != nullptr
+		&& (m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::PrimaryTab
+			|| m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::SecondaryTab))
 	{
-		pActionMapMgr->RemoveExtraActionListener(this, "PrimaryTab");
-		pActionMapMgr->RemoveExtraActionListener(this, "SecondaryTab");
+		if (IActionMapManager* const pActionMapMgr = (gEnv && gEnv->pGame && gEnv->pGame->GetIGameFramework())
+			? gEnv->pGame->GetIGameFramework()->GetIActionMapManager()
+			: nullptr)
+		{
+			pActionMapMgr->RemoveExtraActionListener(this);
+		}
 	}
 
 	ClearElementNodes();
@@ -578,25 +614,6 @@ CBuildingBlocks_ListSceneNode::~CBuildingBlocks_ListSceneNode()
 
 void CBuildingBlocks_ListSceneNode::OnPrepareUpdatePreStyle()
 {
-	CBuildingBlocks_SceneNode::OnPrepareUpdatePreStyle();
-
-	if (HasProcessPreparePhase(512u))
-	{
-		UpdateArrayVariable();
-	}
-	if (HasProcessPreparePhase(1024u))
-	{
-		UpdateSelectedVariable();
-	}
-	if (HasProcessPreparePhase(2048u))
-	{
-		UpdateHoverVariable();
-	}
-	if (HasProcessPreparePhase(4096u))
-	{
-		UpdateGamepadNavVariable();
-	}
-
 	if (IsDirty(0x10000uLL)
 		&& m_rListDef->m_useVirtualization
 		&& !m_elementNodes.empty()
@@ -624,12 +641,43 @@ void CBuildingBlocks_ListSceneNode::OnPrepareUpdatePreStyle()
 			}
 		}
 	}
+
+	if (HasProcessPreparePhase(0x1000u))
+	{
+		UpdateGamepadNavVariable();
+	}
+	if (HasProcessPreparePhase(0x400u))
+	{
+		UpdateSelectedVariable();
+	}
+	if (HasProcessPreparePhase(0x800u))
+	{
+		UpdateHoverVariable();
+	}
+	if (HasProcessPreparePhase(0x200u))
+	{
+		UpdateArrayVariable();
+	}
+
+	if (HasProcessPreparePhase(0x1000u))
+	{
+		IInputEventObject* pParentEventObj = nullptr;
+		if (m_gamepadNavURL.IsValid()
+			|| static_cast<uint16>(GetField(EBuildingBlocksIntegerField::FocusIndex)) != 0xFFFFu)
+		{
+			pParentEventObj = g_pCIGUI->GetInputFocusManager()->GetRootInputEventObject();
+		}
+		ObtainInputEventObject()->SetParent(pParentEventObj);
+	}
+
+	if (HasProcessPreparePhase(0x2000u))
+	{
+		Populate();
+	}
 }
 
 void CBuildingBlocks_ListSceneNode::OnPreUpdate()
 {
-	CBuildingBlocks_SceneNode::OnPreUpdate();
-
 	if (IsDirty(0x2000uLL) && m_hoverIndexURL.IsValid())
 	{
 		uint16 nextHoverIndex = static_cast<uint16>(-1);
@@ -637,7 +685,7 @@ void CBuildingBlocks_ListSceneNode::OnPreUpdate()
 		{
 			if (pNode != nullptr && pNode->HasBoolFlag(1u))
 			{
-				nextHoverIndex = GetInitialElementIndex() + pNode->GetElementIndex();
+				nextHoverIndex = GetInitialElementIndex(pNode->GetElementIndex());
 				break;
 			}
 		}
@@ -649,14 +697,55 @@ void CBuildingBlocks_ListSceneNode::OnPreUpdate()
 				pService->RequestModifyVariable(m_hoverIndexURL, GetEffectiveEnvironment().GetHostPtr(), static_cast<int64>(nextHoverIndex), true);
 			}
 			m_hoverIndex = nextHoverIndex;
+			if (GetScrollPolicyAsEnum() == 1)
+			{
+				if (CBuildingBlocks_UnidirectionalScrollerPolicy* const pScroller = QueryPolicy<CBuildingBlocks_UnidirectionalScrollerPolicy>())
+				{
+					pScroller->ScrollToElementIndex(m_hoverIndex);
+				}
+			}
+		}
+	}
+
+	if (m_gamepadNavURL.IsValid() && HasProcessPreparePhase(0x100u))
+	{
+		if (fabsf(m_analogLeftXAxis) > FLT_EPSILON || fabsf(m_analogLeftYAxis) > FLT_EPSILON)
+		{
+			Vec3 stickDir(m_analogLeftXAxis, -m_analogLeftYAxis, 0.0f);
+			stickDir.Normalize();
+
+			const float outerRadius = (m_calculatedSize.x + m_appliedInnerRadius) - m_postTransformSizeOffset.x;
+			const float midRadius = (outerRadius + m_appliedInnerRadius) * 0.5f;
+			const float originX = (m_calculatedPosition.x + m_calculatedSize.x) - outerRadius;
+			const float originY = m_calculatedSize.y * 0.5f;
+			const Vec3 canvasLoc(
+				(stickDir.x * midRadius) + originX,
+				(stickDir.y * midRadius) + originY,
+				stickDir.z * midRadius);
+
+			for (CBuildingBlocks_SceneNode* const pNode : m_elementNodes)
+			{
+				if (pNode == nullptr)
+				{
+					continue;
+				}
+				Vec3 localPos(NAN, NAN, NAN);
+				if (pNode->GetCanvasToLocalCoordinates(canvasLoc, localPos)
+					&& pNode->CalculateRadialPointOver(localPos, nullptr))
+				{
+					if (IBindingsVariableService* const pService = m_pEnvironment ? m_pEnvironment->GetVariableService() : nullptr)
+					{
+						pService->RequestModifyVariable(m_gamepadNavURL, GetEffectiveEnvironment().GetHostPtr(), static_cast<int64>(pNode->GetElementIndex()), true);
+					}
+					break;
+				}
+			}
 		}
 	}
 }
 
 void CBuildingBlocks_ListSceneNode::OnPostUpdate()
 {
-	CBuildingBlocks_SceneNode::OnPostUpdate();
-
 	if (IsDirty(0x200uLL) && m_rListDef->m_useVirtualization)
 	{
 		Populate();
@@ -667,8 +756,6 @@ void CBuildingBlocks_ListSceneNode::OnVariableUpdatedImpl(
 	const IBindingsVariable& rVariable,
 	const CBindingsURL& rStaticURL)
 {
-	CBuildingBlocks_SceneNode::OnVariableUpdatedImpl(rVariable, rStaticURL);
-
 	if (rStaticURL == m_arrayURL)
 	{
 		if (rVariable.GetURL() != rStaticURL)
@@ -710,21 +797,15 @@ void CBuildingBlocks_ListSceneNode::OnVariableUpdatedImpl(
 		if (m_gamepadNavIndex != navIdx)
 		{
 			const STag hoverTag = gEnv->pTagDatabase->GetTagFromGUID("b567faeb-8da9-4d5f-a220-369531071389");
-			if (m_gamepadNavIndex >= 0)
+			if (CBuildingBlocks_SceneNode* const pPrevElem = FindElement(static_cast<uint16>(m_gamepadNavIndex)))
 			{
-				if (CBuildingBlocks_SceneNode* const pPrevElem = FindElement(static_cast<uint16>(m_gamepadNavIndex)))
-				{
-					pPrevElem->RemoveTag(hoverTag);
-				}
+				pPrevElem->RemoveTag(hoverTag);
+			}
+			if (CBuildingBlocks_SceneNode* const pNextElem = FindElement(static_cast<uint16>(navIdx)))
+			{
+				pNextElem->AddTag(hoverTag);
 			}
 			m_gamepadNavIndex = navIdx;
-			if (m_gamepadNavIndex >= 0)
-			{
-				if (CBuildingBlocks_SceneNode* const pNextElem = FindElement(static_cast<uint16>(m_gamepadNavIndex)))
-				{
-					pNextElem->AddTag(hoverTag);
-				}
-			}
 		}
 	}
 }
@@ -748,6 +829,7 @@ void CBuildingBlocks_ListSceneNode::Populate()
 				{
 					if (const IBindingsVariable* const pVar = pService->FindVariable(m_arrayURL))
 					{
+						CIG_PROFILE_SCOPE_ENTITY("CBuildingBlocks_ListSceneNode.Populate", GetEffectiveEnvironment().GetHostProfileHandle(), "%s", m_rDef->m_name.c_str());
 						StartPopulate();
 						if (m_rListDef->m_useVirtualization)
 						{
@@ -765,9 +847,20 @@ void CBuildingBlocks_ListSceneNode::Populate()
 		});
 }
 
-uint16 CBuildingBlocks_ListSceneNode::GetInitialElementIndex() const
+uint16 CBuildingBlocks_ListSceneNode::GetInitialElementIndex(uint16 elementIndex) const
 {
-	return static_cast<uint16>(m_virtualIndex);
+	if (IBindingsVariableService* const pService = m_pEnvironment ? m_pEnvironment->GetVariableService() : nullptr)
+	{
+		if (pService->FindVariable(m_arrayURL) != nullptr)
+		{
+			if (m_rListDef != nullptr && m_rListDef->m_useVirtualization)
+			{
+				return static_cast<uint16>(m_virtualIndex + elementIndex);
+			}
+			return elementIndex;
+		}
+	}
+	return CBuildingBlocks_SceneNode::GetInitialElementIndex(elementIndex);
 }
 
 void CBuildingBlocks_ListSceneNode::StartPopulate()
@@ -775,13 +868,7 @@ void CBuildingBlocks_ListSceneNode::StartPopulate()
 	m_isPopulating = true;
 	if (m_selectedNode != nullptr)
 	{
-		const STag selectedTag = gEnv->pTagDatabase->GetTagFromGUID("797684dc-56d9-452f-9496-e0b7a2ae8dac");
-		m_selectedNode->UpdateBooleanField(
-			static_cast<EBuildingBlocksBooleanField::Enum>(0),
-			false);
-		m_selectedNode->DebugGUI_ApplyFieldModificationReason(0x43u, 1);
-		m_selectedNode->RemoveTag(selectedTag);
-		m_selectedNode->OnSetSelected(false);
+		m_selectedNode->SetSelected(false);
 		m_selectedNode = nullptr;
 	}
 }
@@ -796,7 +883,8 @@ void CBuildingBlocks_ListSceneNode::EndPopulate()
 		m_selectedIndex = nextSelected;
 	}
 	SetSelectedIndex(nextSelected);
-	SetDirty(0x40uLL);
+	SetBoolFlag(0x4000u, true);
+	RequestProcessPreparePhase(0x40u);
 	m_isPopulating = false;
 }
 
@@ -810,75 +898,94 @@ void CBuildingBlocks_ListSceneNode::PopulateWithVirtualizationImpl(const IBindin
 
 	if (variable.GetMemberIndexMethod() != IBindingsVariable::EMemberIndexMethod::Linear)
 	{
-		cigHandleDataAssertDynamicMessageImpl(
-			Development_GetAssetName(),
-			static_cast<EDevTeam>(34),
-			"variable.GetMemberIndexMethod() == IBindingsVariable::EMemberIndexMethod::Linear;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:823;[BuildingBlocks] %s attempting virtualization with Non-linear container %s",
-			Development_GetAssetName(),
-			m_arrayURL.GetDebugName());
+		CRY_ASSERT_DATA(Development_GetAssetName(), static_cast<EDevTeam>(34), false, "[BuildingBlocks] %s attempting virtualization with Non-linear container %s", Development_GetAssetName(), m_arrayURL.GetDebugName());
 		return;
 	}
 
-	const uint64 totalCount = variable.GetArraySize();
-	m_realChildCount = totalCount;
-
-	IBuildingBlocksLayoutPolicy* const pLayout = GetLayoutPolicy();
-	if (pLayout == nullptr)
+	if (m_contentSize.x <= 0.0f || m_contentSize.y <= 0.0f)
 	{
-		cigHandleDataAssertDynamicMessageImpl(
-			Development_GetAssetName(),
-			static_cast<EDevTeam>(34),
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:828;[BuildingBlocks] %s : %s has an invalid virtual container size",
-			"CBuildingBlocks_ListSceneNode::PopulateWithVirtualizationImpl",
-			m_arrayURL.GetDebugName());
+		CRY_ASSERT_DATA(Development_GetAssetName(), static_cast<EDevTeam>(34), false, "[BuildingBlocks] %s : %s has an invalid virtual container size", "CBuildingBlocks_ListSceneNode::PopulateWithVirtualizationImpl", GetName());
 		return;
 	}
 
-	const uint64 initialIndex = m_virtualIndex;
-	const uint64 maxVisible = (m_rListDef->m_preCacheAmount > 0)
-		? static_cast<uint64>(m_rListDef->m_preCacheAmount)
-		: totalCount;
-	const uint64 desiredCount = (totalCount > initialIndex)
-		? std::min<uint64>(totalCount - initialIndex, maxVisible)
-		: 0uLL;
+	const CBindingsURL containerURL = variable.GetURL();
+	uint64 visualElements = 0;
+	bool shouldRebuild = m_elementNodes.empty();
+	if (!shouldRebuild)
+	{
+		if (IBuildingBlocksLayoutPolicy* const pLayout = GetLayoutPolicy())
+		{
+			visualElements = pLayout->CalculateVisualElementCount();
+		}
+
+		const uint64 targetCount = (m_realChildCount < visualElements) ? m_realChildCount : visualElements;
+		if (targetCount != m_elementNodes.size())
+		{
+			for (CBuildingBlocks_SceneNode*& rpNode : m_elementNodes)
+			{
+				m_pEnvironment->DestroyNode(rpNode);
+			}
+			m_elementNodes.clear();
+			shouldRebuild = (visualElements != 0);
+		}
+	}
+
+	if (!shouldRebuild)
+	{
+		return;
+	}
+
+	if (IBuildingBlocksFlashService* const pFlashService = m_pEnvironment->GetFlashService())
+	{
+		pFlashService->FlushDestroyList();
+	}
 
 	if (m_pElementsEnvironment != nullptr && m_pElementsEnvironment->GetIndexVariableService() != nullptr)
 	{
-		m_pElementsEnvironment->GetIndexVariableService()->ResizeIndexedItemMap(desiredCount);
+		const uint16 indexedCount = (variable.GetMemberIndexMethod() == IBindingsVariable::EMemberIndexMethod::Linear)
+			? static_cast<uint16>(variable.AsInteger())
+			: static_cast<uint16>(0);
+		m_pElementsEnvironment->GetIndexVariableService()->ResizeIndexedItemMap(indexedCount);
 	}
 
-	while (m_elementNodes.size() > desiredCount)
-	{
-		CBuildingBlocks_SceneNode* pBack = m_elementNodes.back();
-		m_elementNodes.pop_back();
-		if (pBack != nullptr)
+	const bool calculateVisualCount = (visualElements == 0);
+	uint16 currentIndex = 0;
+	m_realChildCount = static_cast<uint64>(variable.AsInteger());
+	variable.VisitAddresses(
+		[this, pTargetDef, &containerURL, &currentIndex, &visualElements, calculateVisualCount](const CBindingsURL& rAddr) -> void
 		{
-			GetEffectiveEnvironment().DestroyNode(pBack);
-		}
-	}
+			if (!calculateVisualCount && static_cast<uint64>(currentIndex) >= visualElements)
+			{
+				return;
+			}
+			if (static_cast<uint64>(currentIndex) < m_virtualIndex)
+			{
+				++currentIndex;
+				return;
+			}
 
-	while (m_elementNodes.size() < desiredCount)
-	{
-		const uint16 elementIdx = static_cast<uint16>(initialIndex + m_elementNodes.size());
-		CryStackStringT<char, 64> indexStr;
-		indexStr.Format("[%04llu]", static_cast<unsigned long long>(elementIdx));
-		const CBindingsURL itemURL(m_arrayURL, indexStr.c_str());
+			CBuildingBlocks_SceneNode* const pSceneNode = m_pElementsEnvironment->CreateNode(
+				*pTargetDef,
+				this,
+				rAddr,
+				IBuildingBlocksCanvasEnvironment::eDIF_None);
+			if (pSceneNode == nullptr)
+			{
+				CRY_ASSERT(false);
+				return;
+			}
 
-		CBuildingBlocks_SceneNode* const pSceneNode = GetEffectiveEnvironment().CreateNode(
-			*pTargetDef,
-			this,
-			itemURL,
-			IBuildingBlocksCanvasEnvironment::eDIF_None);
-		if (pSceneNode == nullptr)
-		{
-			cigHandleDataAssertStaticMessage(
-				"pSceneNode;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:935;");
-			break;
-		}
-
-		RecursiveCreateBindingsOperations(*pSceneNode, m_selectedIndexURL, m_arrayURL, elementIdx);
-		m_elementNodes.push_back(pSceneNode);
-	}
+			RecursiveCreateBindingsOperations(*pSceneNode, m_selectedIndexURL, containerURL, currentIndex);
+			m_elementNodes.push_back(pSceneNode);
+			if (calculateVisualCount)
+			{
+				if (IBuildingBlocksLayoutPolicy* const pLayout = GetLayoutPolicy())
+				{
+					visualElements = pLayout->CalculateVisualElementCount();
+				}
+			}
+			++currentIndex;
+		});
 }
 
 void CBuildingBlocks_ListSceneNode::PopulateWithoutVirtualizationImpl(const IBindingsVariable& variable)
@@ -889,95 +996,179 @@ void CBuildingBlocks_ListSceneNode::PopulateWithoutVirtualizationImpl(const IBin
 		return;
 	}
 
-	std::vector<CBindingsURL> addresses;
-	variable.VisitAddresses(
-		[&addresses](const CBindingsURL& rAddr) -> void
-		{
-			addresses.push_back(rAddr);
-		});
+	const uint16 newCount = static_cast<uint16>(variable.AsInteger());
+	if (newCount == 0)
+	{
+		m_selectedIndex = static_cast<uint16>(-1);
+		ClearElementNodes();
+		return;
+	}
 
-	const size_t newCount = addresses.size();
-	m_realChildCount = newCount;
+	std::unordered_map<CBindingsURL, CBuildingBlocks_SceneNode*> nodeMap;
+	nodeMap.reserve(m_elementNodes.size());
+	for (CBuildingBlocks_SceneNode* const pSceneNode : m_elementNodes)
+	{
+		if (pSceneNode != nullptr)
+		{
+			pSceneNode->SetElementIndex(0xFFFFu, CBindingsURL(), CBindingsURL());
+			nodeMap.try_emplace(pSceneNode->GetNamespace(), pSceneNode);
+		}
+		else
+		{
+			CRY_ASSERT(pSceneNode);
+		}
+	}
+
+	if (newCount > m_elementNodes.size())
+	{
+		m_elementNodes.reserve(newCount);
+	}
+
+	uint16 currentIndex = 0;
+	const CBindingsURL containerURL = variable.GetURL().IsValid()
+		? variable.GetURL()
+		: CBindingsURL(m_namespaceURL, GetField(EBuildingBlocksStringField::VariableInput0).c_str());
 
 	if (m_pElementsEnvironment != nullptr && m_pElementsEnvironment->GetIndexVariableService() != nullptr)
 	{
-		m_pElementsEnvironment->GetIndexVariableService()->ResizeIndexedItemMap(newCount);
+		const uint16 indexedCount = (variable.GetMemberIndexMethod() == IBindingsVariable::EMemberIndexMethod::Linear)
+			? newCount
+			: static_cast<uint16>(0);
+		m_pElementsEnvironment->GetIndexVariableService()->ResizeIndexedItemMap(indexedCount);
 	}
 
-	while (m_elementNodes.size() > newCount)
-	{
-		CBuildingBlocks_SceneNode* pBack = m_elementNodes.back();
-		m_elementNodes.pop_back();
-		if (pBack != nullptr)
+	variable.VisitAddresses(
+		[this, pTargetDef, &containerURL, &nodeMap, &currentIndex](const CBindingsURL& rAddr) -> void
 		{
-			GetEffectiveEnvironment().DestroyNode(pBack);
+			const std::unordered_map<CBindingsURL, CBuildingBlocks_SceneNode*>::iterator foundIt = nodeMap.find(rAddr);
+			if (foundIt != nodeMap.end())
+			{
+				CBuildingBlocks_SceneNode* const pExisting = foundIt->second;
+				nodeMap.erase(foundIt);
+				pExisting->SetElementIndex(currentIndex, m_selectedIndexURL, containerURL);
+				RecursiveCreateBindingsOperations(*pExisting, m_selectedIndexURL, containerURL, currentIndex);
+				++currentIndex;
+				return;
+			}
+
+			CBuildingBlocks_SceneNode* const pSceneNode = m_pElementsEnvironment->CreateNode(
+				*pTargetDef,
+				this,
+				rAddr,
+				IBuildingBlocksCanvasEnvironment::eDIF_None);
+			CRY_ASSERT(pSceneNode);
+			if (pSceneNode != nullptr)
+			{
+				pSceneNode->SetElementIndex(currentIndex, m_selectedIndexURL, containerURL);
+				RecursiveCreateBindingsOperations(*pSceneNode, m_selectedIndexURL, containerURL, currentIndex);
+				m_elementNodes.push_back(pSceneNode);
+				++currentIndex;
+			}
+		});
+
+	CRY_ASSERT(currentIndex == newCount);
+	m_realChildCount = newCount;
+
+	std::vector<CBuildingBlocks_SceneNode*> newElements(newCount, nullptr);
+	for (CBuildingBlocks_SceneNode* pSceneNode : m_elementNodes)
+	{
+		CRY_ASSERT(pSceneNode);
+		if (pSceneNode != nullptr)
+		{
+			const uint16 index = pSceneNode->GetElementIndex();
+			if (index == 0xFFFFu)
+			{
+				if (!m_pElementsEnvironment->AddNodeToCache(pSceneNode) && pSceneNode != nullptr)
+				{
+					pSceneNode->DeleteResources();
+					pSceneNode->SetParent(nullptr);
+					delete pSceneNode;
+				}
+			}
+			else
+			{
+				CRY_ASSERT(index < newCount);
+				newElements[index] = pSceneNode;
+			}
 		}
 	}
 
-	size_t currentIndex = m_elementNodes.size();
-	while (currentIndex < newCount)
+	if (IBuildingBlocksFlashService* const pFlashService = m_pEnvironment->GetFlashService())
 	{
-		CBuildingBlocks_SceneNode* const pSceneNode = GetEffectiveEnvironment().CreateNode(
-			*pTargetDef,
-			this,
-			addresses[currentIndex],
-			IBuildingBlocksCanvasEnvironment::eDIF_None);
-		if (pSceneNode == nullptr)
-		{
-			cigHandleDataAssertStaticMessage(
-				"pSceneNode;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:988;");
-			break;
-		}
-		m_elementNodes.push_back(pSceneNode);
-		++currentIndex;
+		pFlashService->FlushDestroyList();
 	}
 
-	if (currentIndex != newCount)
-	{
-		cigHandleDataAssertStaticMessage(
-			"currentIndex == newCount;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:981;");
-	}
+	m_elementNodes = std::move(newElements);
 
-	for (size_t index = 0; index < m_elementNodes.size(); ++index)
+	if (m_selectedIndexURL.IsValid())
 	{
-		if (index >= newCount)
+		if (IBindingsVariableService* const pService = m_pEnvironment->GetVariableService())
 		{
-			cigHandleDataAssertStaticMessage(
-				"index < newCount;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:995;");
-			break;
-		}
-		if (CBuildingBlocks_SceneNode* const pNode = m_elementNodes[index])
-		{
-			RecursiveCreateBindingsOperations(*pNode, m_selectedIndexURL, m_arrayURL, static_cast<uint16>(index));
+			const IBindingsVariable* const pSelectedVar = pService->FindVariable(m_selectedIndexURL);
+			const uint16 selectedIdx = (pSelectedVar != nullptr) ? static_cast<uint16>(pSelectedVar->AsInteger()) : static_cast<uint16>(0);
+			SetSelectedIndex(selectedIdx);
 		}
 	}
 }
 
 void CBuildingBlocks_ListSceneNode::ClearElementNodes()
 {
-	IBuildingBlocksCanvasEnvironment& rEnv = GetEffectiveEnvironment();
-	for (CBuildingBlocks_SceneNode*& rpNode : m_elementNodes)
+	if (!m_elementNodes.empty())
 	{
-		if (rpNode != nullptr)
+		for (CBuildingBlocks_SceneNode*& rpNode : m_elementNodes)
 		{
-			rEnv.DestroyNode(rpNode);
+			m_pEnvironment->DestroyNode(rpNode);
 		}
+		m_elementNodes.clear();
 	}
-	m_elementNodes.clear();
-	rEnv.FlushDestroyList();
+
+	if (m_pElementsEnvironment != nullptr && m_pElementsEnvironment->GetIndexVariableService() != nullptr)
+	{
+		m_pElementsEnvironment->GetIndexVariableService()->ClearIndexedItemMap();
+	}
+
+	if (IBuildingBlocksFlashService* const pFlashService = m_pEnvironment->GetFlashService())
+	{
+		pFlashService->FlushDestroyList();
+	}
+
 	m_selectedNode = nullptr;
 	m_realChildCount = 0;
 }
 
 void CBuildingBlocks_ListSceneNode::OnPreCullChildrenNodes()
 {
-	CBuildingBlocks_SceneNode::OnPreCullChildrenNodes();
-	ClearElementNodes();
+	m_elementNodes.clear();
+	if (m_selectedNode != nullptr)
+	{
+		m_selectedNode->SetSelected(false);
+		m_selectedNode = nullptr;
+	}
+
+	if (m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::PrimaryTab
+		|| m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::SecondaryTab)
+	{
+		if (IActionMapManager* const pActionMapMgr = (gEnv && gEnv->pGame && gEnv->pGame->GetIGameFramework())
+			? gEnv->pGame->GetIGameFramework()->GetIActionMapManager()
+			: nullptr)
+		{
+			pActionMapMgr->RemoveExtraActionListener(this);
+		}
+	}
 }
 
 void CBuildingBlocks_ListSceneNode::OnUncullChildrenNodes()
 {
-	CBuildingBlocks_SceneNode::OnUncullChildrenNodes();
+	if (m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::PrimaryTab
+		|| m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::SecondaryTab)
+	{
+		if (IActionMapManager* const pActionMapMgr = (gEnv && gEnv->pGame && gEnv->pGame->GetIGameFramework())
+			? gEnv->pGame->GetIGameFramework()->GetIActionMapManager()
+			: nullptr)
+		{
+			pActionMapMgr->AddExtraActionListener(this, "CBuildingBlocks_ListSceneNode::OnUncullChildrenNodes", 's', true, -1);
+		}
+	}
 	Populate();
 }
 
@@ -1010,81 +1201,87 @@ bool CBuildingBlocks_ListSceneNode::GetNavigableElements(std::vector<SNavigableE
 
 void CBuildingBlocks_ListSceneNode::SetSelectedIndex(uint16 index, IEntityPtr userPtr)
 {
-	if (m_selectedIndex == index)
-	{
-		return;
-	}
-
-	const STag selectedTag = gEnv->pTagDatabase->GetTagFromGUID("797684dc-56d9-452f-9496-e0b7a2ae8dac");
-	if (m_selectedNode != nullptr)
-	{
-		m_selectedNode->RemoveTag(selectedTag);
-		m_selectedNode->OnSetSelected(false);
-		m_selectedNode = nullptr;
-	}
-
 	m_selectedIndex = index;
-	if (m_selectedIndex != static_cast<uint16>(-1))
+	if (index == static_cast<uint16>(-1))
 	{
-		if (CBuildingBlocks_SceneNode* const pElem = FindElement(m_selectedIndex))
+		if (m_selectedNode != nullptr)
 		{
-			pElem->AddTag(selectedTag);
-			pElem->OnSetSelected(true);
-			m_selectedNode = pElem;
+			m_selectedNode->SetSelected(false);
+			m_selectedNode = nullptr;
 		}
 	}
-
-	if (m_selectedIndexURL.IsValid())
+	else if (static_cast<size_t>(index) < m_elementNodes.size())
 	{
-		if (IBindingsVariableService* const pService = m_pEnvironment ? m_pEnvironment->GetVariableService() : nullptr)
+		if (GetScrollPolicyAsEnum() == 1)
 		{
-			pService->RequestModifyVariable(m_selectedIndexURL, userPtr, static_cast<int64>(m_selectedIndex), true);
+			if (CBuildingBlocks_UnidirectionalScrollerPolicy* const pScroller = QueryPolicy<CBuildingBlocks_UnidirectionalScrollerPolicy>())
+			{
+				pScroller->ScrollToElementIndex(m_selectedIndex);
+			}
+		}
+
+		if (m_selectedNode != nullptr)
+		{
+			m_selectedNode->SetSelected(false);
+		}
+
+		CBuildingBlocks_SceneNode* const pElem = FindElement(index);
+		if (pElem != nullptr)
+		{
+			m_selectedNode = pElem;
+			pElem->SetSelected(true);
 		}
 	}
 }
 
 void CBuildingBlocks_ListSceneNode::SetHoveredIndex(uint16 index, IEntityPtr userPtr)
 {
-	if (m_hoverIndex == index)
+	const STag navigationTag = gEnv->pTagDatabase->GetTagFromGUID("b567faeb-8da9-4d5f-a220-369531071389");
+	for (CBuildingBlocks_SceneNode* const pSceneNode : m_elementNodes)
 	{
-		return;
+		if (pSceneNode != nullptr)
+		{
+			if (pSceneNode->GetElementIndex() == m_hoverIndex)
+			{
+				pSceneNode->RemoveTag(navigationTag);
+				break;
+			}
+		}
+		else
+		{
+			CRY_ASSERT(pSceneNode);
+		}
 	}
 
-	const STag hoverTag = gEnv->pTagDatabase->GetTagFromGUID("b567faeb-8da9-4d5f-a220-369531071389");
-	if (m_hoverIndex != static_cast<uint16>(-1))
+	for (CBuildingBlocks_SceneNode* const pSceneNode : m_elementNodes)
 	{
-		if (CBuildingBlocks_SceneNode* const pPrevElem = FindElement(m_hoverIndex))
+		if (pSceneNode != nullptr)
 		{
-			pPrevElem->RemoveTag(hoverTag);
+			if (pSceneNode->GetElementIndex() == index)
+			{
+				pSceneNode->AddTag(navigationTag);
+				break;
+			}
+		}
+		else
+		{
+			CRY_ASSERT(pSceneNode);
 		}
 	}
 
 	m_hoverIndex = index;
-	if (m_hoverIndex != static_cast<uint16>(-1))
+	if (GetScrollPolicyAsEnum() == 1)
 	{
-		if (CBuildingBlocks_SceneNode* const pNextElem = FindElement(m_hoverIndex))
+		if (CBuildingBlocks_UnidirectionalScrollerPolicy* const pScroller = QueryPolicy<CBuildingBlocks_UnidirectionalScrollerPolicy>())
 		{
-			pNextElem->AddTag(hoverTag);
+			pScroller->ScrollToElementIndex(index);
 		}
-	}
-
-	if (m_hoverIndexURL.IsValid())
-	{
-		if (IBindingsVariableService* const pService = m_pEnvironment ? m_pEnvironment->GetVariableService() : nullptr)
-		{
-			pService->RequestModifyVariable(m_hoverIndexURL, userPtr, static_cast<int64>(m_hoverIndex), true);
-		}
-	}
-
-	if (m_rListDef != nullptr && m_rListDef->m_selectOnHighlight && m_hoverIndex != static_cast<uint16>(-1))
-	{
-		SetSelectedIndex(m_hoverIndex, userPtr);
 	}
 }
 
 CBuildingBlocks_SceneNode* CBuildingBlocks_ListSceneNode::FindElement(uint16 index) const
 {
-	const uint16 initialIndex = GetInitialElementIndex();
+	const uint16 initialIndex = GetInitialElementIndex(0);
 	if (index < initialIndex)
 	{
 		return nullptr;
@@ -1097,11 +1294,7 @@ CBuildingBlocks_SceneNode* CBuildingBlocks_ListSceneNode::FindElement(uint16 ind
 	}
 
 	CBuildingBlocks_SceneNode* const pSceneNode = m_elementNodes[localIdx];
-	if (pSceneNode == nullptr)
-	{
-		cigHandleDataAssertStaticMessage(
-			"pSceneNode;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:1183;");
-	}
+	CRY_ASSERT(pSceneNode);
 	return pSceneNode;
 }
 
@@ -1126,14 +1319,7 @@ void CBuildingBlocks_ListSceneNode::UpdateArrayVariable()
 		{
 			const CBindingsDynamicURL dynamicURL(m_namespaceURL, rField.c_str());
 			m_arrayURL = dynamicURL.GetStaticURL();
-			if (HasVariableNotifier(m_arrayURL))
-			{
-				cigHandleDataAssertDynamicMessageImpl(
-					Development_GetAssetName(),
-					static_cast<EDevTeam>(34),
-					"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:1208;[BuildingBlocks] URL '%s' already watched",
-					m_arrayURL.GetDebugName());
-			}
+			CRY_ASSERT_DATA(Development_GetAssetName(), static_cast<EDevTeam>(34), !(HasVariableNotifier(m_arrayURL)), "[BuildingBlocks] URL '%s' already watched", m_arrayURL.GetDebugName());
 			pService->AddVariableListener(dynamicURL, this);
 		}
 	}
@@ -1157,14 +1343,7 @@ void CBuildingBlocks_ListSceneNode::UpdateSelectedVariable()
 		{
 			const CBindingsDynamicURL dynamicURL(m_namespaceURL, rField.c_str());
 			m_selectedIndexURL = dynamicURL.GetStaticURL();
-			if (HasVariableNotifier(m_selectedIndexURL))
-			{
-				cigHandleDataAssertDynamicMessageImpl(
-					Development_GetAssetName(),
-					static_cast<EDevTeam>(34),
-					"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:1223;[BuildingBlocks] URL '%s' already watched",
-					m_selectedIndexURL.GetDebugName());
-			}
+			CRY_ASSERT_DATA(Development_GetAssetName(), static_cast<EDevTeam>(34), !(HasVariableNotifier(m_selectedIndexURL)), "[BuildingBlocks] URL '%s' already watched", m_selectedIndexURL.GetDebugName());
 			pService->AddVariableListener(dynamicURL, this);
 		}
 	}
@@ -1189,14 +1368,7 @@ void CBuildingBlocks_ListSceneNode::UpdateHoverVariable()
 			m_hoverIndexURL = GetValidatedElementVariable(*pService, rField);
 			if (m_hoverIndexURL.IsValid())
 			{
-				if (HasVariableNotifier(m_hoverIndexURL))
-				{
-					cigHandleDataAssertDynamicMessageImpl(
-						Development_GetAssetName(),
-						static_cast<EDevTeam>(34),
-						"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:1231;[BuildingBlocks] URL '%s' already watched",
-						m_hoverIndexURL.GetDebugName());
-				}
+				CRY_ASSERT_DATA(Development_GetAssetName(), static_cast<EDevTeam>(34), !(HasVariableNotifier(m_hoverIndexURL)), "[BuildingBlocks] URL '%s' already watched", m_hoverIndexURL.GetDebugName());
 				pService->AddVariableListener(m_hoverIndexURL, this);
 			}
 		}
@@ -1221,14 +1393,7 @@ void CBuildingBlocks_ListSceneNode::UpdateGamepadNavVariable()
 		{
 			const CBindingsDynamicURL dynamicURL(m_namespaceURL, rField.c_str());
 			m_gamepadNavURL = dynamicURL.GetStaticURL();
-			if (HasVariableNotifier(m_gamepadNavURL))
-			{
-				cigHandleDataAssertDynamicMessageImpl(
-					Development_GetAssetName(),
-					static_cast<EDevTeam>(34),
-					"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ListSceneNode.cpp:1239;[BuildingBlocks] URL '%s' already watched",
-					m_gamepadNavURL.GetDebugName());
-			}
+			CRY_ASSERT_DATA(Development_GetAssetName(), static_cast<EDevTeam>(34), !(HasVariableNotifier(m_gamepadNavURL)), "[BuildingBlocks] URL '%s' already watched", m_gamepadNavURL.GetDebugName());
 			pService->AddVariableListener(dynamicURL, this);
 		}
 	}
@@ -1238,6 +1403,11 @@ CBindingsURL CBuildingBlocks_ListSceneNode::GetValidatedElementVariable(
 	IBindingsVariableService& rVariableService,
 	const CryStringT<char>& rUrlStr) const
 {
+	if (rUrlStr.empty())
+	{
+		return CBindingsURL();
+	}
+
 	const CBindingsURL resolvedURL = Bindings_CreateRelativePathURL(m_namespaceURL, rUrlStr.c_str());
 	if (!resolvedURL.IsValid())
 	{
@@ -1274,109 +1444,232 @@ CBindingsURL CBuildingBlocks_ListSceneNode::GetValidatedElementVariable(
 
 void CBuildingBlocks_ListSceneNode::OnSetFocused(bool bFocused)
 {
-	CBuildingBlocks_SceneNode::OnSetFocused(bFocused);
+	g_pCIGUI->GetInputFocusManager()->SetDpadNavigationEnabled(!bFocused, GetName());
 }
 
-void CBuildingBlocks_ListSceneNode::OnAction(const ActionId& action, int activationMode, float value)
+void CBuildingBlocks_ListSceneNode::OnAction(EGameActions::Enum actionId, int activationMode, float value)
 {
-	if (!HasBoolFlag(0x200u) || m_elementNodes.empty() || activationMode != eAAM_OnPress)
+	int64 delta = 0;
+	if (m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::PrimaryTab)
+	{
+		if (actionId == static_cast<EGameActions::Enum>(923))
+		{
+			delta = 1;
+		}
+		else if (actionId == static_cast<EGameActions::Enum>(924))
+		{
+			delta = -1;
+		}
+		else
+		{
+			return;
+		}
+	}
+	else if (m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::SecondaryTab)
+	{
+		if (actionId == static_cast<EGameActions::Enum>(925))
+		{
+			delta = 1;
+		}
+		else if (actionId == static_cast<EGameActions::Enum>(926))
+		{
+			delta = -1;
+		}
+		else
+		{
+			return;
+		}
+	}
+	else
 	{
 		return;
 	}
 
-	const char* const actionStr = action.c_str();
-	if (actionStr == nullptr)
+	if (!m_selectedIndexURL.IsValid())
 	{
+		const int maxIdx = static_cast<int>(m_elementNodes.size()) - 1;
+		const int nextIdx = static_cast<int>(delta) + static_cast<int>(m_selectedIndex);
+		if (nextIdx >= 0)
+		{
+			SetSelectedIndex(static_cast<uint16>(nextIdx < maxIdx ? nextIdx : maxIdx));
+		}
+		else
+		{
+			SetSelectedIndex(0);
+		}
 		return;
 	}
 
-	if (std::strcmp(actionStr, "PrimaryTab") == 0 && m_realChildCount > 0)
+	if (IBindingsVariableService* const pService = m_pEnvironment->GetVariableService())
 	{
-		const uint16 nextIdx = (m_selectedIndex == static_cast<uint16>(-1) || static_cast<uint64>(m_selectedIndex) + 1 >= m_realChildCount)
-			? static_cast<uint16>(0)
-			: static_cast<uint16>(m_selectedIndex + 1);
-		SetSelectedIndex(nextIdx);
-	}
-	else if (std::strcmp(actionStr, "SecondaryTab") == 0 && m_realChildCount > 0)
-	{
-		const uint16 prevIdx = (m_selectedIndex == static_cast<uint16>(-1) || m_selectedIndex == 0)
-			? static_cast<uint16>(m_realChildCount - 1)
-			: static_cast<uint16>(m_selectedIndex - 1);
-		SetSelectedIndex(prevIdx);
+		if (m_elementNodes.size() > 1)
+		{
+			pService->RequestModifyVariable(m_selectedIndexURL, GetEffectiveEnvironment().GetUserPtr(), delta, false);
+		}
 	}
 }
 
 void CBuildingBlocks_ListSceneNode::OnUIAction(EGameActions::Enum actionId, int activationMode, float value)
 {
+	if (!HasBoolFlag(0x200u))
+	{
+		return;
+	}
+
+	int delta = 0;
+	switch (actionId)
+	{
+	case EGameActions::ui_left:
+	case EGameActions::ui_up:
+		delta = -1;
+		break;
+	case EGameActions::ui_right:
+	case EGameActions::ui_down:
+		delta = 1;
+		break;
+	case EGameActions::ui_select:
+		if (m_rListDef->m_selectOnHighlight)
+		{
+			if (m_selectedNode != nullptr)
+			{
+				m_selectedNode->FakeLeftClick(gEnv->pGame->GetClientActor(), true);
+			}
+		}
+		else if (m_pEnvironment->GetVariableService() != nullptr)
+		{
+			if (m_hoverIndex != static_cast<uint16>(-1) && static_cast<size_t>(m_hoverIndex) < m_elementNodes.size())
+			{
+				if (CBuildingBlocks_SceneNode* const pNode = FindElement(m_hoverIndex))
+				{
+					pNode->FakeLeftClick(gEnv->pGame->GetClientActor(), true);
+				}
+			}
+		}
+		return;
+	default:
+		return;
+	}
+
 	if (m_elementNodes.empty())
 	{
-		CBuildingBlocks_SceneNode::OnUIAction(actionId, activationMode, value);
 		return;
 	}
 
-	if ((actionId == EGameActions::ui_down || actionId == EGameActions::ui_right) && m_realChildCount > 0)
+	IBindingsVariableService* const pService = m_pEnvironment->GetVariableService();
+	if (pService == nullptr)
 	{
-		const uint16 nextIdx = (m_hoverIndex == static_cast<uint16>(-1) || static_cast<uint64>(m_hoverIndex) + 1 >= m_realChildCount)
-			? static_cast<uint16>(0)
-			: static_cast<uint16>(m_hoverIndex + 1);
-		SetHoveredIndex(nextIdx);
 		return;
 	}
 
-	if ((actionId == EGameActions::ui_up || actionId == EGameActions::ui_left) && m_realChildCount > 0)
+	const bool bSelectOnHighlight = m_rListDef->m_selectOnHighlight;
+	const uint16 currentIdx = bSelectOnHighlight ? m_selectedIndex : m_hoverIndex;
+	const int elemCount = static_cast<int>(m_elementNodes.size());
+	int nextIdx = 0;
+	if (static_cast<int>(currentIdx) <= elemCount)
 	{
-		const uint16 prevIdx = (m_hoverIndex == static_cast<uint16>(-1) || m_hoverIndex == 0)
-			? static_cast<uint16>(m_realChildCount - 1)
-			: static_cast<uint16>(m_hoverIndex - 1);
-		SetHoveredIndex(prevIdx);
-		return;
+		nextIdx = delta + static_cast<int>(currentIdx);
 	}
 
-	if (actionId == EGameActions::ui_select && m_hoverIndex != static_cast<uint16>(-1))
+	if (nextIdx >= 0 && nextIdx < elemCount)
 	{
-		SetSelectedIndex(m_hoverIndex);
-		if (CBuildingBlocks_SceneNode* const pNode = FindElement(m_hoverIndex))
+		if (bSelectOnHighlight)
 		{
-			pNode->FakeLeftClick(IEntityPtr(), false);
+			if (m_selectedIndexURL.IsValid())
+			{
+				pService->RequestModifyVariable(m_selectedIndexURL, m_pEnvironment->GetUserPtr(), static_cast<int64>(nextIdx), true);
+			}
+			else
+			{
+				SetSelectedIndex(static_cast<uint16>(nextIdx));
+			}
+		}
+		else
+		{
+			if (m_hoverIndexURL.IsValid())
+			{
+				pService->RequestModifyVariable(m_hoverIndexURL, m_pEnvironment->GetUserPtr(), static_cast<int64>(nextIdx), true);
+			}
+			else
+			{
+				SetHoveredIndex(static_cast<uint16>(nextIdx));
+			}
 		}
 		return;
 	}
 
-	CBuildingBlocks_SceneNode::OnUIAction(actionId, activationMode, value);
+	g_pCIGUI->GetInputFocusManager()->EscapeNavigable(actionId);
 }
 
 void CBuildingBlocks_ListSceneNode::OnAnalogChange(const SInputEvent& rKeyEvent, IEntityPtr userPtr)
 {
-	CBuildingBlocks_SceneNode::OnAnalogChange(rKeyEvent, userPtr);
-	if (rKeyEvent.keyId == eKI_XI_ThumbLX)
+	if (GetField(EBuildingBlocksNumberField::RadialTransformMultiplier) > 0.0f)
 	{
-		m_analogLeftXAxis = rKeyEvent.value;
-	}
-	else if (rKeyEvent.keyId == eKI_XI_ThumbLY)
-	{
-		m_analogLeftYAxis = rKeyEvent.value;
+		if (rKeyEvent.keyId == eKI_XI_ThumbLX)
+		{
+			m_analogLeftXAxis = rKeyEvent.value;
+		}
+		else if (rKeyEvent.keyId == eKI_XI_ThumbLY)
+		{
+			m_analogLeftYAxis = rKeyEvent.value;
+		}
+		else
+		{
+			return;
+		}
+		RequestProcessPreparePhase(0x100u);
 	}
 }
 
 void CBuildingBlocks_ListSceneNode::OnMouseWheel(float wheelDelta, IEntityPtr userPtr)
 {
-	CBuildingBlocks_SceneNode::OnMouseWheel(wheelDelta, userPtr);
+	if (GetScrollPolicyAsEnum() == 1)
+	{
+		if (CBuildingBlocks_UnidirectionalScrollerPolicy* const pScroller = QueryPolicy<CBuildingBlocks_UnidirectionalScrollerPolicy>())
+		{
+			IBuildingBlocksScrollPolicy& rScrollPolicy = *pScroller;
+			if (rScrollPolicy.GetMouseWheelSelection() && !rScrollPolicy.IsThrottled())
+			{
+				if (!m_selectedIndexURL.IsValid())
+				{
+					uint16 nextIdx = m_selectedIndex;
+					if (nextIdx == static_cast<uint16>(-1))
+					{
+						nextIdx = 0;
+						m_selectedIndex = 0;
+					}
+					SetSelectedIndex(static_cast<uint16>(nextIdx + 1));
+				}
+				else if (IBindingsVariableService* const pService = m_pEnvironment->GetVariableService())
+				{
+					if (m_elementNodes.size() > 1)
+					{
+						if (const IBindingsVariable* const pVar = pService->FindVariable(m_selectedIndexURL))
+						{
+							const int64 currentIdx = pVar->AsInteger();
+							const int64 maxIdx = static_cast<int64>(m_elementNodes.size()) - 1;
+							const int64 step = (wheelDelta > 0.0f) ? 1 : -1;
+							const int64 nextIdx = currentIdx + step;
+							int64 clampedIdx = 0;
+							if (nextIdx >= 0)
+							{
+								clampedIdx = (nextIdx < maxIdx) ? nextIdx : maxIdx;
+							}
+							pService->RequestModifyVariable(m_selectedIndexURL, userPtr, clampedIdx, true);
+						}
+					}
+				}
+				rScrollPolicy.SetThrottleTime();
+			}
+		}
+	}
 }
 
 void CBuildingBlocks_ListSceneNode::OnSetNamespace(const CBindingsURL& rNamespaceURL)
 {
-	CBuildingBlocks_SceneNode::OnSetNamespace(rNamespaceURL);
-	if (m_pElementsEnvironment != nullptr && m_pElementsEnvironment->GetIndexVariableService() != nullptr)
-	{
-		m_pElementsEnvironment->GetIndexVariableService()->SetNamespace(rNamespaceURL);
-	}
-	for (CBuildingBlocks_SceneNode* const pNode : m_elementNodes)
-	{
-		if (pNode != nullptr)
-		{
-			pNode->ChangeNamespace(rNamespaceURL);
-		}
-	}
+	UpdateGamepadNavVariable();
+	UpdateSelectedVariable();
+	UpdateHoverVariable();
+	UpdateArrayVariable();
 }
 
 void CBuildingBlocks_ListSceneNode::OnClearNamespace()
@@ -1386,17 +1679,36 @@ void CBuildingBlocks_ListSceneNode::OnClearNamespace()
 
 size_t CBuildingBlocks_ListSceneNode::GetVirtualChildCount() const
 {
-	return static_cast<size_t>(m_realChildCount);
+	return (m_realChildCount > m_elementNodes.size())
+		? (m_realChildCount - m_elementNodes.size())
+		: 0uLL;
 }
 
 void CBuildingBlocks_ListSceneNode::OnRevived()
 {
-	CBuildingBlocks_SceneNode::OnRevived();
-	Populate();
+	RequestProcessPreparePhase(0x1F00u);
+	if (m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::PrimaryTab
+		|| m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::SecondaryTab)
+	{
+		if (IActionMapManager* const pActionMapMgr = (gEnv && gEnv->pGame && gEnv->pGame->GetIGameFramework())
+			? gEnv->pGame->GetIGameFramework()->GetIActionMapManager()
+			: nullptr)
+		{
+			pActionMapMgr->AddExtraActionListener(this, "CBuildingBlocks_ListSceneNode::OnRevived", 's', true, -1);
+		}
+	}
 }
 
 void CBuildingBlocks_ListSceneNode::OnKilled()
 {
-	ClearElementNodes();
-	CBuildingBlocks_SceneNode::OnKilled();
+	if (m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::PrimaryTab
+		|| m_rListDef->m_listNavigationType == EBuildingBlocks_ListNavigationType::SecondaryTab)
+	{
+		if (IActionMapManager* const pActionMapMgr = (gEnv && gEnv->pGame && gEnv->pGame->GetIGameFramework())
+			? gEnv->pGame->GetIGameFramework()->GetIActionMapManager()
+			: nullptr)
+		{
+			pActionMapMgr->RemoveExtraActionListener(this);
+		}
+	}
 }

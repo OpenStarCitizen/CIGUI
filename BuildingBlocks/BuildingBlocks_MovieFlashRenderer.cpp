@@ -31,17 +31,24 @@ const char* CBuildingBlocks_MovieFlashRenderer::GetFlashClassName() const
 
 void CBuildingBlocks_MovieFlashRenderer::OnSetFlashObject(IFlashVariableObject* pFlashObject)
 {
-	CBuildingBlocks_BaseFlashRenderer::OnSetFlashObject(pFlashObject);
+	(void)pFlashObject;
 
-	if (m_flashObject != nullptr && m_rMovieNode != nullptr)
+	ReadDuration();
+
+	if (const IBuildingBlocksCanvasEnvironment* const pEnv = m_rSceneNode->GetProxyEnvironment())
 	{
-		UpdatePath();
-		const Vec2 size = m_rSceneNode->GetSize();
-		ResizeVideo(static_cast<int>(size.x), static_cast<int>(size.y));
-		if (m_rMovieNode->GetField(static_cast<EBuildingBlocksBooleanField::Enum>(53)))
+		if (const IBuildingBlocksFlashService* const pFlashService = pEnv->GetFlashService())
 		{
-			const float offsetSec = static_cast<float>(m_rMovieNode->GetMovieOffset()) / 1000.0f;
-			StartVideo(offsetSec);
+			m_flashPlayerWrapperPtr = pFlashService->GetFlashPlayerWrapper();
+		}
+	}
+
+	if (m_flashPlayerWrapperPtr != nullptr)
+	{
+		if (IFlashPlayer* const pFlashPlayer = m_flashPlayerWrapperPtr->GetSourceTemp())
+		{
+			pFlashPlayer->AddExternalInterfaceHandler(this);
+			pFlashPlayer->Release();
 		}
 	}
 }
@@ -59,27 +66,37 @@ void CBuildingBlocks_MovieFlashRenderer::UpdatePath()
 		return;
 	}
 
-	const Vec2 size = m_rSceneNode->GetSize();
+	int64 startTimeMs = gEnv->pTimer->GetFrameStartTime(ITimer::ETIMER_GAME).GetMilliSecondsAsInt64();
+	const Vec3 size = m_rSceneNode->GetSize();
 	const SFlashVarValue args[3] =
 	{
 		SFlashVarValue(validPath.c_str()),
 		SFlashVarValue(size.x),
 		SFlashVarValue(size.y)
 	};
-	m_flashObject->Invoke("Engine_LoadMovie_Flash", args, 3u, nullptr);
 
+	float startTimeSec = 0.0f;
 	if (m_movieSeeks)
 	{
 		ReadDuration();
 		int64 movieOffset = m_rMovieNode->GetMovieOffset();
-		if (m_rMovieNode->IsLooping() && m_movieDurationMs > 0 && movieOffset >= m_movieDurationMs)
+		if (m_rMovieNode->IsLooping()
+			&& m_movieDurationMs > 0
+			&& m_rSceneNode->GetField(EBuildingBlocksBooleanField::MoviePlaying)
+			&& movieOffset >= m_movieDurationMs)
 		{
 			movieOffset %= m_movieDurationMs;
 		}
-		if (m_rMovieNode->GetField(static_cast<EBuildingBlocksBooleanField::Enum>(53)))
-		{
-			StartVideo(static_cast<float>(movieOffset) / 1000.0f);
-		}
+		startTimeSec = static_cast<float>(movieOffset) / 1000.0f;
+		startTimeMs -= movieOffset;
+	}
+
+	m_flashObject->Invoke("Engine_LoadMovie_Flash", args, 3u, nullptr);
+
+	if (m_rSceneNode->GetField(EBuildingBlocksBooleanField::MoviePlaying))
+	{
+		m_rMovieNode->SetMovieStartTime(startTimeMs);
+		StartVideo(startTimeSec);
 	}
 }
 
@@ -116,24 +133,30 @@ void CBuildingBlocks_MovieFlashRenderer::UpdatePlaying()
 		return;
 	}
 
-	if (m_rSceneNode->GetField(static_cast<EBuildingBlocksBooleanField::Enum>(53)))
+	if (m_rSceneNode->GetField(EBuildingBlocksBooleanField::MoviePlaying))
 	{
-		const int64 nowMs = gEnv->pTimer->GetFrameStartTime(ITimer::ETIMER_GAME).GetMilliSecondsAsInt64();
+		int64 startTimeMs = gEnv->pTimer->GetFrameStartTime(ITimer::ETIMER_GAME).GetMilliSecondsAsInt64();
 		if (m_movieSeeks)
 		{
 			ReadDuration();
-			int64 movieOffset = m_rMovieNode->GetMovieOffset();
-			if (m_rMovieNode->IsLooping() && m_movieDurationMs > 0 && movieOffset >= m_movieDurationMs)
+			if (m_flashObject != nullptr)
 			{
-				movieOffset %= m_movieDurationMs;
+				int64 movieOffset = m_rMovieNode->GetMovieOffset();
+				if (m_rMovieNode->IsLooping()
+					&& m_movieDurationMs > 0
+					&& m_rSceneNode->GetField(EBuildingBlocksBooleanField::MoviePlaying)
+					&& movieOffset >= m_movieDurationMs)
+				{
+					movieOffset %= m_movieDurationMs;
+				}
+				startTimeMs -= movieOffset;
+				m_flashObject->SetMember(
+					"movieFrameToStartAt",
+					SFlashVarValue(static_cast<float>(movieOffset) / 1000.0f));
 			}
-			StartVideo(static_cast<float>(movieOffset) / 1000.0f);
-			m_rMovieNode->SetMovieStartTime(nowMs - movieOffset);
+			m_rMovieNode->SetMovieStartTime(startTimeMs);
 		}
-		else
-		{
-			ResumeVideo();
-		}
+		ResumeVideo();
 	}
 	else
 	{
@@ -171,11 +194,10 @@ void CBuildingBlocks_MovieFlashRenderer::StartVideo(float startTime)
 	if (m_flashObject != nullptr)
 	{
 		m_flashObject->SetMember("movieFrameToStartAt", SFlashVarValue(startTime));
-		const SFlashVarValue args[1] =
+		if (m_rSceneNode->GetField(EBuildingBlocksBooleanField::MoviePlaying))
 		{
-			SFlashVarValue(startTime)
-		};
-		m_flashObject->Invoke("Engine_PlayMovieFromFrame_Flash", args, 1u, nullptr);
+			m_flashObject->Invoke("Engine_PlayMovieFromFrame_Flash", nullptr, 0u, nullptr);
+		}
 	}
 }
 
@@ -189,25 +211,44 @@ void CBuildingBlocks_MovieFlashRenderer::PopulateFlashObject(IFlashVariableObjec
 	}
 
 	const CryStringT<char>& validPath = m_rMovieNode->m_validPath;
-	if (validPath.empty())
-	{
-		CryWarning(
-			VALIDATOR_MODULE_UI,
-			VALIDATOR_WARNING,
-			"[BuildingBlocks] %s : No movie path specified",
-			"CBuildingBlocks_MovieFlashRenderer::PopulateFlashObject");
-	}
-
-	const bool shouldAutoPlay = m_rSceneNode->GetField(static_cast<EBuildingBlocksBooleanField::Enum>(53));
-	const bool shouldLoop = m_rMovieNode->IsLooping();
-	const bool neverSeeks = m_rMovieNode->GetNeverSeeks();
-	const int64 movieStartTimeMs = m_rSceneNode->GetField(static_cast<EBuildingBlocksIntegerField::Enum>(33));
+	const bool shouldAutoPlay = m_rSceneNode->GetField(EBuildingBlocksBooleanField::MoviePlaying);
+	int64 movieStartTimeMs = m_rSceneNode->GetField(EBuildingBlocksIntegerField::MovieStartTimeMs);
 
 	rParams.SetMember("moviePath", SFlashVarValue(validPath.c_str()));
 	rParams.SetMember("shouldAutoPlay", SFlashVarValue(shouldAutoPlay));
-	rParams.SetMember("shouldLoop", SFlashVarValue(shouldLoop));
-	rParams.SetMember("neverSeeks", SFlashVarValue(neverSeeks));
-	rParams.SetMember("movieFrameToStartAt", SFlashVarValue(static_cast<float>(movieStartTimeMs) / 1000.0f));
+	rParams.SetMember("shouldLoop", SFlashVarValue(m_rMovieNode->m_movieList.empty() && m_rMovieNode->IsLooping()));
+	rParams.SetMember("neverSeeks", SFlashVarValue(m_rMovieNode->GetNeverSeeks()));
+
+	if (shouldAutoPlay && (m_rMovieNode->GetMovieSeeks() || !m_rMovieNode->m_movieList.empty()))
+	{
+		const int64 nowMs = gEnv->pTimer->GetFrameStartTime(ITimer::ETIMER_GAME).GetMilliSecondsAsInt64();
+		if (m_rMovieNode->m_rMovieDef->m_movieStartTimeMs > 0)
+		{
+			movieStartTimeMs = m_rMovieNode->m_rMovieDef->m_movieStartTimeMs;
+		}
+		int64 movieOffset = nowMs - movieStartTimeMs;
+
+		int64 movieDurationMs = 0;
+		if (validPath.empty())
+		{
+			CryWarning(
+				VALIDATOR_MODULE_UI,
+				VALIDATOR_WARNING,
+				"[BuildingBlocks] %s : No movie path specified",
+				"CBuildingBlocks_MovieFlashRenderer::PopulateFlashObject");
+		}
+		else
+		{
+			gEnv->pSystem->LoadFlashVideoInfo(validPath.c_str(), &movieDurationMs);
+		}
+
+		if (movieDurationMs > 0 && m_rMovieNode->IsLooping() && movieOffset >= movieDurationMs)
+		{
+			movieOffset %= movieDurationMs;
+		}
+
+		rParams.SetMember("movieFrameToStartAt", SFlashVarValue(static_cast<float>(movieOffset) / 1000.0f));
+	}
 }
 
 void CBuildingBlocks_MovieFlashRenderer::ReadDuration()
@@ -261,7 +302,15 @@ void CBuildingBlocks_MovieFlashRenderer::ResizeVideo(int width, int height)
 
 void CBuildingBlocks_MovieFlashRenderer::OnPlayerDeactivate()
 {
-	StopVideo();
+	if (m_flashPlayerWrapperPtr != nullptr)
+	{
+		if (IFlashPlayer* const pFlashPlayer = m_flashPlayerWrapperPtr->GetSourceTemp())
+		{
+			pFlashPlayer->RemoveExternalInterfaceHandler(this);
+			pFlashPlayer->Release();
+		}
+		m_flashPlayerWrapperPtr = nullptr;
+	}
 }
 
 void CBuildingBlocks_MovieFlashRenderer::HandleExternalInterfaceCall(
@@ -269,11 +318,19 @@ void CBuildingBlocks_MovieFlashRenderer::HandleExternalInterfaceCall(
 	const SFlashVarValue* pArgs,
 	uint32 numArgs)
 {
-	if (methodName != nullptr && std::strcmp(methodName, "OnMovieFinished") == 0)
+	if (methodName != nullptr
+		&& pArgs != nullptr
+		&& numArgs > 1u
+		&& std::strcmp(methodName, "OnMovieFinished") == 0
+		&& pArgs[1].GetType() == SFlashVarValue::eObject)
 	{
-		if (m_rMovieNode != nullptr)
+		const std::shared_ptr<IFlashVariableObject> pTarget = pArgs[1].GetObject();
+		if (pTarget != nullptr && m_flashObject != nullptr && (*pTarget == *m_flashObject))
 		{
-			m_rMovieNode->OnMovieFinished();
+			if (m_rMovieNode != nullptr)
+			{
+				m_rMovieNode->OnMovieFinished();
+			}
 		}
 	}
 }

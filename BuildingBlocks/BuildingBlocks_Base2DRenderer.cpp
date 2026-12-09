@@ -375,116 +375,103 @@ void CBuildingBlocks_Base2DRenderer::DrawBarSegments(
 	float deltaX,
 	std::vector<IDrawCommand*, TempAllocator<IDrawCommand*>>& drawCommands)
 {
-	if (currentX < startX)
+	if (endX <= currentX)
 	{
 		return;
 	}
 
-	const bool useClip = (segmentAngle != 0.0f);
 	float posX = currentX;
-
-	while (posX <= endX && (deltaX >= 0.0f ? (posX <= boundsBottomRight.x) : (posX + segmentWidth >= boundsTopLeft.x)))
+	do
 	{
-		Vec2_tpl<float> topLeft(posX, currentY);
-		Vec2_tpl<float> topRight(posX + segmentWidth, currentY);
-		Vec2_tpl<float> bottomRight(posX + segmentWidth, currentY + segmentHeight);
-		Vec2_tpl<float> bottomLeft(posX, currentY + segmentHeight);
-
-		if (useClip)
-		{
-			const Vec3_tpl<float> rTL = rotationMat * Vec3_tpl<float>(topLeft.x, topLeft.y, 1.0f);
-			const Vec3_tpl<float> rTR = rotationMat * Vec3_tpl<float>(topRight.x, topRight.y, 1.0f);
-			const Vec3_tpl<float> rBR = rotationMat * Vec3_tpl<float>(bottomRight.x, bottomRight.y, 1.0f);
-			const Vec3_tpl<float> rBL = rotationMat * Vec3_tpl<float>(bottomLeft.x, bottomLeft.y, 1.0f);
-
-			topLeft = Vec2_tpl<float>(rTL.x, rTL.y);
-			topRight = Vec2_tpl<float>(rTR.x, rTR.y);
-			bottomRight = Vec2_tpl<float>(rBR.x, rBR.y);
-			bottomLeft = Vec2_tpl<float>(rBL.x, rBL.y);
-
-			Vec2_tpl<float> edgeTopStart = topLeft;
-			Vec2_tpl<float> edgeTopEnd = topRight;
-			Vec2_tpl<float> edgeRightStart = topRight;
-			Vec2_tpl<float> edgeRightEnd = bottomRight;
-			Vec2_tpl<float> edgeBottomStart = bottomRight;
-			Vec2_tpl<float> edgeBottomEnd = bottomLeft;
-			Vec2_tpl<float> edgeLeftStart = bottomLeft;
-			Vec2_tpl<float> edgeLeftEnd = topLeft;
-
-			const bool hasTop = Paint::CalculateLineClip(edgeTopStart, edgeTopEnd, 0.0f, fillSize.x, 0.0f, fillSize.y);
-			const bool hasRight = Paint::CalculateLineClip(edgeRightStart, edgeRightEnd, 0.0f, fillSize.x, 0.0f, fillSize.y);
-			const bool hasBottom = Paint::CalculateLineClip(edgeBottomStart, edgeBottomEnd, 0.0f, fillSize.x, 0.0f, fillSize.y);
-			const bool hasLeft = Paint::CalculateLineClip(edgeLeftStart, edgeLeftEnd, 0.0f, fillSize.x, 0.0f, fillSize.y);
-
-			if (hasTop || hasRight || hasBottom || hasLeft)
-			{
-				if (hasTop)
-				{
-					CreateBaseMoveTo(drawCommands, edgeTopStart.x, edgeTopStart.y);
-					CreateBaseLineOrCurveTo(drawCommands, edgeTopEnd.x, edgeTopEnd.y);
-				}
-				else if (hasRight)
-				{
-					CreateBaseMoveTo(drawCommands, edgeRightStart.x, edgeRightStart.y);
-				}
-				else if (hasBottom)
-				{
-					CreateBaseMoveTo(drawCommands, edgeBottomStart.x, edgeBottomStart.y);
-				}
-				else
-				{
-					CreateBaseMoveTo(drawCommands, edgeLeftStart.x, edgeLeftStart.y);
-				}
-
-				if (hasRight)
-				{
-					if (!hasTop)
-					{
-						CreateBaseLineTo(drawCommands, edgeRightStart.x, edgeRightStart.y);
-					}
-					CreateBaseLineTo(drawCommands, edgeRightEnd.x, edgeRightEnd.y);
-				}
-				if (hasBottom)
-				{
-					if (!hasRight)
-					{
-						CreateBaseLineTo(drawCommands, edgeBottomStart.x, edgeBottomStart.y);
-					}
-					CreateBaseLineOrCurveTo(drawCommands, edgeBottomEnd.x, edgeBottomEnd.y);
-				}
-				if (hasLeft)
-				{
-					if (!hasBottom)
-					{
-						CreateBaseLineTo(drawCommands, edgeLeftStart.x, edgeLeftStart.y);
-					}
-					CreateBaseLineTo(drawCommands, edgeLeftEnd.x, edgeLeftEnd.y);
-				}
-			}
-		}
-		else
-		{
-			const float clampedLeft = clamp_tpl(topLeft.x, 0.0f, fillSize.x);
-			const float clampedRight = clamp_tpl(topRight.x, 0.0f, fillSize.x);
-			const float clampedTop = clamp_tpl(topLeft.y, 0.0f, fillSize.y);
-			const float clampedBottom = clamp_tpl(bottomLeft.y, 0.0f, fillSize.y);
-
-			if (clampedRight > clampedLeft && clampedBottom > clampedTop)
-			{
-				CreateBaseMoveTo(drawCommands, clampedLeft, clampedTop);
-				CreateBaseLineOrCurveTo(drawCommands, clampedRight, clampedTop);
-				CreateBaseLineTo(drawCommands, clampedRight, clampedBottom);
-				CreateBaseLineOrCurveTo(drawCommands, clampedLeft, clampedBottom);
-				CreateBaseLineTo(drawCommands, clampedLeft, clampedTop);
-			}
-		}
-
-		if (deltaX == 0.0f)
+		if (posX <= -endX)
 		{
 			break;
 		}
+
+		const float halfH = segmentHeight * 0.5f;
+		const float relLeft = posX - startX;
+		const float relRight = relLeft + segmentWidth;
+		const float centerShiftX = segmentWidth * 0.5f + startX;
+
+		Vec2_tpl<float> topLeftUnclamped(
+			relLeft * rotationMat.m00 - halfH * rotationMat.m01 + centerShiftX,
+			relLeft * rotationMat.m10 - halfH * rotationMat.m11 + currentY);
+		Vec2_tpl<float> bottomLeftUnclamped(
+			relLeft * rotationMat.m00 + halfH * rotationMat.m01 + centerShiftX,
+			relLeft * rotationMat.m10 + halfH * rotationMat.m11 + currentY);
+		Vec2_tpl<float> topRightUnclamped(
+			relRight * rotationMat.m00 - halfH * rotationMat.m01 + centerShiftX,
+			relRight * rotationMat.m10 - halfH * rotationMat.m11 + currentY);
+		Vec2_tpl<float> bottomRightUnclamped(
+			relRight * rotationMat.m00 + halfH * rotationMat.m01 + centerShiftX,
+			relRight * rotationMat.m10 + halfH * rotationMat.m11 + currentY);
+
+		const bool rightSideInBounds = Paint::CalculateLineClip(
+			topRightUnclamped,
+			bottomRightUnclamped,
+			0.0f,
+			fillSize.x,
+			0.0f,
+			fillSize.y);
+		const bool leftSideInBounds = Paint::CalculateLineClip(
+			topLeftUnclamped,
+			bottomLeftUnclamped,
+			0.0f,
+			fillSize.x,
+			0.0f,
+			fillSize.y);
+
+		if (leftSideInBounds || rightSideInBounds)
+		{
+			const float initialSpanX = fabsf(bottomLeftUnclamped.x - topRightUnclamped.x);
+			const float initialSpanY = fabsf(bottomLeftUnclamped.y - topRightUnclamped.y);
+			const float initialSpan = std::sqrt(initialSpanX * initialSpanX + initialSpanY * initialSpanY);
+
+			const Vec2_tpl<float> clampedTR(
+				clamp_tpl(topRightUnclamped.x, boundsTopLeft.x, boundsBottomRight.x),
+				clamp_tpl(topRightUnclamped.y, boundsTopLeft.y, boundsBottomRight.y));
+			const Vec2_tpl<float> clampedBR(
+				clamp_tpl(bottomRightUnclamped.x, boundsTopLeft.x, boundsBottomRight.x),
+				clamp_tpl(bottomRightUnclamped.y, boundsTopLeft.y, boundsBottomRight.y));
+			const Vec2_tpl<float> clampedTL(
+				clamp_tpl(topLeftUnclamped.x, boundsTopLeft.x, boundsBottomRight.x),
+				clamp_tpl(topLeftUnclamped.y, boundsTopLeft.y, boundsBottomRight.y));
+			const Vec2_tpl<float> clampedBL(
+				clamp_tpl(bottomLeftUnclamped.x, boundsTopLeft.x, boundsBottomRight.x),
+				clamp_tpl(bottomLeftUnclamped.y, boundsTopLeft.y, boundsBottomRight.y));
+
+			const float clampedSpanX = fabsf(clampedBL.x - clampedTR.x);
+			const float clampedSpanY = fabsf(clampedBL.y - clampedTR.y);
+			const float clampedSpan = std::sqrt(clampedSpanX * clampedSpanX + clampedSpanY * clampedSpanY);
+
+			const bool fullSegmentOnly = m_rSceneNode->GetField(EBuildingBlocksBooleanField::EnableSegmentedBarFill);
+			if (fullSegmentOnly && clampedSpan != initialSpan)
+			{
+				if (segmentAngle == 0.0f || segmentAngle == 180.0f)
+				{
+					break;
+				}
+			}
+			else
+			{
+				CreateBaseMoveTo(drawCommands, clampedTL.x, clampedTL.y);
+				if (clampedTR.x != clampedTL.x && clampedTL.y != clampedTR.y)
+				{
+					CreateBaseLineTo(drawCommands, clampedTL.x, clampedTR.y);
+				}
+				CreateBaseLineTo(drawCommands, clampedTR.x, clampedTR.y);
+				CreateBaseLineTo(drawCommands, clampedBR.x, clampedBR.y);
+				if (clampedBR.x != clampedBL.x && clampedBR.y != clampedBL.y)
+				{
+					CreateBaseLineTo(drawCommands, clampedBL.x, clampedBR.y);
+				}
+				CreateBaseLineTo(drawCommands, clampedBL.x, clampedBL.y);
+			}
+		}
+
 		posX += deltaX;
 	}
+	while (posX < endX);
 }
 
 void CBuildingBlocks_Base2DRenderer::BuildSegmentDrawCommands(

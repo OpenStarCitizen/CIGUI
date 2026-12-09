@@ -167,6 +167,7 @@ public:
 protected:
 	virtual void OnCallFunction(uint8 functionID) override;
 	virtual void OnPrepareUpdatePostStyle(bool bForce) override;
+	virtual void OnRevived() override;
 	virtual void OnVariableUpdatedImpl(const IBindingsVariable& rVariable, const CBindingsURL& rStaticURL) override;
 	virtual IBuildingBlocksRenderer* CreateFlashRenderer(IBuildingBlocksFlashService& rFlashService) override;
 	virtual IBuildingBlocksRenderer* CreatePaintRenderer(IEntityComponentUIPaintRenderNode& rRenderNode) override;
@@ -178,7 +179,7 @@ private:
 	friend class CBuildingBlocks_MovieFlashRenderer;
 	friend class CBuildingBlocks_MoviePaintRenderer;
 
-	void RefreshCurrentMovieListIndex();
+	void RefreshCurrentMovieListIndex(bool bForce);
 	void RefreshValidPath();
 	int CalculateCurrentMovie(int64 elapsedTimeMs);
 	IBuildingBlocksMoviePlayer* GetMoviePlayer() const;

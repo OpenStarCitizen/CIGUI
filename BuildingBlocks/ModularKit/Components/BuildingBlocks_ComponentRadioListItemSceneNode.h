@@ -79,5 +79,7 @@ public:
 	virtual ~CBuildingBlocks_RadioListItemComponentSceneNode() override = default;
 
 protected:
+	virtual void OnInitializeIntrinsicInputs() override;
+
 	const SBuildingBlocks_ComponentRadioListItemDef* m_rComponentDef = nullptr;
 };

@@ -172,6 +172,7 @@ public:
 
 protected:
 	virtual void OnPostInitialize() override;
+	virtual void OnSizeChange(const Vec3& rPreviousSize) override;
 	virtual void OnVariableUpdatedImpl(const IBindingsVariable& rVariable, const CBindingsURL& rStaticURL) override;
 	virtual IBuildingBlocksRenderer* CreateFlashRenderer(IBuildingBlocksFlashService& rFlashService) override;
 	virtual IBuildingBlocksRenderer* CreatePaintRenderer(IEntityComponentUIPaintRenderNode& rRenderNode) override;

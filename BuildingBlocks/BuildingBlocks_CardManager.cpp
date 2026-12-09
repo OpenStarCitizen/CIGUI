@@ -188,13 +188,7 @@ void CBuildingBlocks_CardManager::SBuildingBlocks_TextureGroup::PushColMaxes(
 	size_t count,
 	float value)
 {
-	if (start > container.size())
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"start <= container.size();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CardMana"
-			"ger.cpp:145;[BuildingBlocks] %s : Start index out of bounds.",
-			"CBuildingBlocks_CardManager::SBuildingBlocks_TextureGroup::PushColMaxes");
-	}
+	CRY_ASSERT_MESSAGE(start <= container.size(), "[BuildingBlocks] %s : Start index out of bounds.", "CBuildingBlocks_CardManager::SBuildingBlocks_TextureGroup::PushColMaxes");
 
 	const size_t end = start + count;
 	for (size_t i = start; i < end; ++i)
@@ -391,8 +385,10 @@ void CBuildingBlocks_CardManager::SBuildingBlocks_TextureGroup::Repack()
 		const Vec2 pos(posX + 1.0f, posY + 1.0f);
 		const Vec2 uvStart((pos.x - 1.0f) / kTargetWidth, (pos.y - 1.0f) / kTargetHeight);
 		const Vec2 uvSize((elemW + 1.0f) / kTargetWidth, (elemH + 1.0f) / kTargetHeight);
+		const float combinedScalar = packingScale * rRect.m_scalar;
+		const Vec2 scalars((elemW / scaledW) * combinedScalar, (elemH / scaledH) * combinedScalar);
 
-		rRect.m_pNode->UpdateTextureElement(pos, uvStart, uvSize);
+		rRect.m_pNode->UpdateTextureElement(pos, uvStart, uvSize, scalars);
 	}
 
 	m_repackCards = false;

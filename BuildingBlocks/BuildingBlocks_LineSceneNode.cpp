@@ -23,18 +23,10 @@ class _SBuildingBlocks_SteppedLine_AutoRegister : public IDataCoreStructureAutoR
 public:
 	virtual void Register() override
 	{
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_LineSceneNode.cpp:17;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_LineSceneNode.cpp:18;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 		static SRecordCreator<SBuildingBlocks_SteppedLine> creator;
@@ -64,18 +56,10 @@ public:
 	{
 		CBuildingBlocks_LineSceneNode::StaticInitialize();
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_LineSceneNode.cpp:54;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_LineSceneNode.cpp:55;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 		static SRecordCreator<SBuildingBlocks_WidgetLineDef> creator;
@@ -140,32 +124,47 @@ CBuildingBlocks_LineSceneNode::CBuildingBlocks_LineSceneNode(
 
 Vec2 CBuildingBlocks_LineSceneNode::GetUVSize() const
 {
-	return Vec2(
-		GetField(EBuildingBlocksNumberField::USize),
-		GetField(EBuildingBlocksNumberField::VSize));
+	const float endLength = m_calculatedSize.GetLength();
+	const float vScale = m_rDef->m_primitiveSettings.m_isVValuePerPixel
+		? GetField(EBuildingBlocksNumberField::StrokeWidth)
+		: 1.0f;
+	const float uScale = m_rDef->m_primitiveSettings.m_isUValuePerPixel ? endLength : 1.0f;
+	if (QueryPolicy<CBuildingBlocks_PrimitivePolicy>() != nullptr)
+	{
+		return Vec2(
+			GetField(EBuildingBlocksNumberField::USize) * uScale,
+			GetField(EBuildingBlocksNumberField::VSize) * vScale);
+	}
+	return Vec2(uScale, vScale);
 }
 
 size_t CBuildingBlocks_LineSceneNode::GetDependencyCount() const
 {
-	return (m_pTargetWidget != nullptr) ? 1uLL : 0uLL;
+	return m_rLineDef->m_targetWidget != nullptr ? 1uLL : 0uLL;
 }
 
 CBuildingBlocks_SceneNode* CBuildingBlocks_LineSceneNode::GetDependency(size_t index) const
 {
-	if (index == 0)
+	if (m_pTargetWidget == nullptr)
 	{
-		return m_pTargetWidget;
+		CBuildingBlocks_LineSceneNode* const pMutableThis = const_cast<CBuildingBlocks_LineSceneNode*>(this);
+		pMutableThis->m_pTargetWidget = GetTargetNodeFromDef(m_rLineDef->m_targetWidget.Get());
+		pMutableThis->SetField(EBuildingBlocksNumberField::PivotX, m_parentNode->GetField(EBuildingBlocksNumberField::PivotX), static_cast<EFieldModifyReason::Enum>(1));
+		pMutableThis->SetField(EBuildingBlocksNumberField::PivotY, m_parentNode->GetField(EBuildingBlocksNumberField::PivotY), static_cast<EFieldModifyReason::Enum>(1));
+		pMutableThis->SetField(EBuildingBlocksNumberField::PivotZ, m_parentNode->GetField(EBuildingBlocksNumberField::PivotZ), static_cast<EFieldModifyReason::Enum>(1));
+		if (m_pTargetWidget != nullptr)
+		{
+			pMutableThis->RequestProcessPreparePhase(1u);
+		}
 	}
-	return nullptr;
+	return m_pTargetWidget;
 }
 
 void CBuildingBlocks_LineSceneNode::OnPrepareUpdatePreStyle()
 {
-	CBuildingBlocks_SceneNode::OnPrepareUpdatePreStyle();
-
-	if (m_pTargetWidget == nullptr && m_rLineDef->m_targetWidget.Get() != nullptr)
+	if (m_pTargetWidget != nullptr && m_pTargetWidget->IsDirty(4uLL))
 	{
-		m_pTargetWidget = GetTargetNodeFromDef(m_rLineDef->m_targetWidget.Get());
+		SetDirty(0x80uLL);
 	}
 }
 
@@ -177,16 +176,16 @@ void CBuildingBlocks_LineSceneNode::OnPreCullChildrenNodes()
 
 void CBuildingBlocks_LineSceneNode::OnPreUpdate()
 {
-	CBuildingBlocks_SceneNode::OnPreUpdate();
-
-	if (m_pTargetWidget == nullptr && m_rLineDef->m_targetWidget.Get() != nullptr)
+	if (const SBuildingBlocks_WidgetBaseDef* const pTargetDef = m_rLineDef->m_targetWidget.Get())
 	{
-		m_pTargetWidget = GetTargetNodeFromDef(m_rLineDef->m_targetWidget.Get());
-	}
-
-	if (m_pTargetWidget != nullptr && m_pTargetWidget->IsDirty(4uLL))
-	{
-		SetDirty(4uLL | 0x80uLL);
+		if (m_pTargetWidget == nullptr)
+		{
+			m_pTargetWidget = GetTargetNodeFromDef(pTargetDef);
+			SetField(EBuildingBlocksNumberField::PivotX, m_parentNode->GetField(EBuildingBlocksNumberField::PivotX), static_cast<EFieldModifyReason::Enum>(1));
+			SetField(EBuildingBlocksNumberField::PivotY, m_parentNode->GetField(EBuildingBlocksNumberField::PivotY), static_cast<EFieldModifyReason::Enum>(1));
+			SetField(EBuildingBlocksNumberField::PivotZ, m_parentNode->GetField(EBuildingBlocksNumberField::PivotZ), static_cast<EFieldModifyReason::Enum>(1));
+		}
+		SetDirty(0x80uLL);
 	}
 }
 
@@ -210,95 +209,186 @@ uint8 CBuildingBlocks_LineSceneNode::GetSupportedRenderers() const
 	return 14u;
 }
 
-Vec2 CBuildingBlocks_LineSceneNode::GetStartStepPos() const
+Vec3 CBuildingBlocks_LineSceneNode::GetStartStepPos() const
 {
+	Vec3 startPos = (m_pTargetWidget != nullptr) ? Vec3(ZERO) : m_contentBoxOffset;
 	const Vec3 endPos = GetEndPos();
-	const float midX = endPos.x * m_localStepMidPoint;
-	const float tanVal = std::tan(DEG2RAD(m_localStepAngle));
-	const float run = (std::abs(tanVal) > 0.0001f) ? (std::abs(endPos.y) / tanVal) : 0.0f;
-	const float signedHalfRun = (endPos.x >= 0.0f ? 0.5f : -0.5f) * run;
-	return Vec2(midX - signedHalfRun, 0.0f);
+	if (!m_rLineDef->m_steppedLine)
+	{
+		return startPos;
+	}
+
+	float dx = endPos.x - startPos.x;
+	float dy = endPos.y - startPos.y;
+	bool flipX = false;
+	bool flipY = false;
+	if (dx * dy < 0.0f)
+	{
+		if (dx < 0.0f)
+		{
+			dx = -dx;
+			flipX = true;
+		}
+		else
+		{
+			dy = -dy;
+			flipY = true;
+		}
+	}
+
+	const float diagAngle = (std::abs(dx) > FLT_EPSILON) ? RAD2DEG(std::atan(dy / dx)) : 90.0f;
+	const float stepAngle = GetField(EBuildingBlocksNumberField::StepAngle);
+	const float stepMidPoint = GetField(EBuildingBlocksNumberField::StepMidPoint);
+	if (diagAngle > stepAngle)
+	{
+		startPos.y += (dy * stepMidPoint) - (std::tan(DEG2RAD(stepAngle)) * stepMidPoint * dx);
+	}
+	else if (stepAngle > diagAngle)
+	{
+		startPos.x += (dx * stepMidPoint) - (std::tan(DEG2RAD(90.0f - stepAngle)) * stepMidPoint * dy);
+	}
+
+	if (flipX || flipY)
+	{
+		return Vec3(flipX ? -startPos.x : startPos.x, flipY ? -startPos.y : startPos.y, 0.0f);
+	}
+	return startPos;
 }
 
-Vec2 CBuildingBlocks_LineSceneNode::GetEndStepPos() const
+Vec3 CBuildingBlocks_LineSceneNode::GetEndStepPos() const
 {
-	const Vec3 endPos = GetEndPos();
-	const float midX = endPos.x * m_localStepMidPoint;
-	const float tanVal = std::tan(DEG2RAD(m_localStepAngle));
-	const float run = (std::abs(tanVal) > 0.0001f) ? (std::abs(endPos.y) / tanVal) : 0.0f;
-	const float signedHalfRun = (endPos.x >= 0.0f ? 0.5f : -0.5f) * run;
-	return Vec2(midX + signedHalfRun, endPos.y);
+	const Vec3 startPos = (m_pTargetWidget != nullptr) ? Vec3(ZERO) : m_contentBoxOffset;
+	Vec3 endPos = GetEndPos();
+	if (!m_rLineDef->m_steppedLine)
+	{
+		return endPos;
+	}
+
+	float dx = endPos.x - startPos.x;
+	float dy = endPos.y - startPos.y;
+	bool flipX = false;
+	bool flipY = false;
+	if (dx * dy < 0.0f)
+	{
+		if (dx < 0.0f)
+		{
+			dx = -dx;
+			flipX = true;
+		}
+		else
+		{
+			dy = -dy;
+			flipY = true;
+		}
+	}
+
+	const float diagAngle = (std::abs(dx) > FLT_EPSILON) ? RAD2DEG(std::atan(dy / dx)) : 90.0f;
+	const float stepAngle = GetField(EBuildingBlocksNumberField::StepAngle);
+	const float stepMidPoint = GetField(EBuildingBlocksNumberField::StepMidPoint);
+	Vec3 result(startPos.x, startPos.y, startPos.z);
+	if (diagAngle > stepAngle)
+	{
+		result.x = startPos.x;
+		result.y = (std::tan(DEG2RAD(stepAngle)) * (1.0f - stepMidPoint) * dx) + (dy * stepMidPoint) + startPos.y;
+	}
+	else if (stepAngle > diagAngle)
+	{
+		result.x = (std::tan(DEG2RAD(90.0f - stepAngle)) * (1.0f - stepMidPoint) * dy) + (dx * stepMidPoint) + startPos.x;
+		result.y = startPos.y + dy;
+	}
+	else
+	{
+		return Vec3(endPos.x, endPos.y, startPos.z);
+	}
+
+	if (flipX || flipY)
+	{
+		return Vec3(flipX ? -result.x : result.x, flipY ? -result.y : result.y, 0.0f);
+	}
+	return result;
 }
 
 Vec3 CBuildingBlocks_LineSceneNode::GetEndPos() const
 {
 	if (m_pTargetWidget != nullptr)
 	{
-		const Vec3 targetWorldPos = m_pTargetWidget->GetTranslation(ESceneNodeCoordinateSpace::World);
-		Vec3 localTargetPos(0.0f, 0.0f, 0.0f);
-		if (GetCanvasToLocalCoordinates(targetWorldPos, localTargetPos))
+		if (m_pTargetWidget->IsDirty(4uLL) && m_pTargetWidget->GetDependencyID() >= m_dependencyID)
 		{
-			return localTargetPos;
+			m_pTargetWidget->CalculateTransformTree();
 		}
+
+		const Vec3 targetPivot(
+			m_pTargetWidget->GetField(EBuildingBlocksNumberField::PivotX),
+			m_pTargetWidget->GetField(EBuildingBlocksNumberField::PivotY),
+			m_pTargetWidget->GetField(EBuildingBlocksNumberField::PivotZ));
+		const Vec3 targetSize = m_pTargetWidget->GetSize();
+		const Vec3 targetScale = m_pTargetWidget->GetScale(static_cast<ESceneNodeCoordinateSpace>(0));
+		const Vec3 targetTranslation = m_pTargetWidget->GetTranslation(static_cast<ESceneNodeCoordinateSpace>(0));
+
+		const float numX = (targetPivot.x * targetSize.x * targetScale.x) + (targetTranslation.x - m_cachedTranslation.x);
+		const float numY = (targetPivot.y * targetSize.y * targetScale.y) + (targetTranslation.y - m_cachedTranslation.y);
+		const float numZ = (targetPivot.z * targetSize.z * targetScale.z) + (targetTranslation.z - m_cachedTranslation.z);
+		return Vec3(
+			(m_cachedScale.x > FLT_EPSILON) ? (numX / m_cachedScale.x) : 0.0f,
+			(m_cachedScale.y > FLT_EPSILON) ? (numY / m_cachedScale.y) : 0.0f,
+			(m_cachedScale.z > FLT_EPSILON) ? (numZ / m_cachedScale.z) : 0.0f);
 	}
 
-	const Vec3 size = GetSize();
-	return Vec3(size.x, size.y, 0.0f);
+	return m_contentBoxOffset + m_contentSize;
 }
 
 uint16 CBuildingBlocks_LineSceneNode::GetVertexCount() const
 {
-	return m_rLineDef->m_steppedLine.IsSet() ? 4u : 2u;
+	if (!m_rLineDef->m_steppedLine)
+	{
+		return 2u;
+	}
+	const float stepMidPoint = GetField(EBuildingBlocksNumberField::StepMidPoint);
+	return (stepMidPoint == 0.0f || stepMidPoint == 1.0f) ? 3u : 4u;
 }
 
-Vec2 CBuildingBlocks_LineSceneNode::GetVertex(uint16 index) const
+Vec3 CBuildingBlocks_LineSceneNode::GetVertex(uint16 index) const
 {
-	if (index >= GetVertexCount())
+	switch (index)
 	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_rLineDef.m_steppedLine;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_LineSceneNode.cpp:374;[BuildingBlocks] %s : Requesting vertex index [2] for a non-stepped line - invalid!",
-			"CBuildingBlocks_LineSceneNode::GetVertex");
-	}
-
-	if (m_rLineDef->m_steppedLine.IsSet())
-	{
-		switch (index)
+	case 0:
+		return (m_pTargetWidget != nullptr) ? Vec3(ZERO) : m_contentBoxOffset;
+	case 1:
+		if (!m_rLineDef->m_steppedLine)
 		{
-		case 0:
-			return Vec2(0.0f, 0.0f);
-		case 1:
-			return GetStartStepPos();
-		case 2:
+			return GetEndPos();
+		}
+		if (GetField(EBuildingBlocksNumberField::StepMidPoint) <= 0.0f)
+		{
 			return GetEndStepPos();
-		case 3:
+		}
+		return GetStartStepPos();
+	case 2:
+		CRY_ASSERT_MESSAGE(m_rLineDef->m_steppedLine, "[BuildingBlocks] %s : Requesting vertex index [2] for a non-stepped line - invalid!", "CBuildingBlocks_LineSceneNode::GetVertex");
+		if (!m_rLineDef->m_steppedLine)
 		{
-			const Vec3 endPos = GetEndPos();
-			return Vec2(endPos.x, endPos.y);
+			return Vec3(ZERO);
 		}
-		default:
-			cigHandleCodeAssertStaticMessage(
-				"m_rLineDef.m_steppedLine;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_LineSceneNode.cpp:390;[BuildingBlocks] %s : Requesting vertex index [3] for a non-stepped line - invalid!");
-			break;
+		{
+			const float stepMidPoint = GetField(EBuildingBlocksNumberField::StepMidPoint);
+			if (stepMidPoint == 0.0f || stepMidPoint == 1.0f)
+			{
+				return GetEndPos();
+			}
 		}
+		return GetEndStepPos();
+	case 3:
+		CRY_ASSERT_MESSAGE(m_rLineDef->m_steppedLine, "[BuildingBlocks] %s : Requesting vertex index [3] for a non-stepped line - invalid!", "CBuildingBlocks_LineSceneNode::GetVertex");
+		if (!m_rLineDef->m_steppedLine)
+		{
+			return Vec3(ZERO);
+		}
+		{
+			const float stepMidPoint = GetField(EBuildingBlocksNumberField::StepMidPoint);
+			CRY_ASSERT_MESSAGE(stepMidPoint > 0.0f && stepMidPoint < 1.0f, "[BuildingBlocks] %s : Requesting vertex index [3] for a stepped line which only has 3 vertices - invalid!", "CBuildingBlocks_LineSceneNode::GetVertex");
+		}
+		return GetEndPos();
+	default:
+		return Vec3(ZERO);
 	}
-	else
-	{
-		switch (index)
-		{
-		case 0:
-			return Vec2(0.0f, 0.0f);
-		case 1:
-		{
-			const Vec3 endPos = GetEndPos();
-			return Vec2(endPos.x, endPos.y);
-		}
-		default:
-			cigHandleCodeAssertDynamicMessageImpl(
-				"stepMidPoint > 0.f && stepMidPoint < 1.f;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_LineSceneNode.cpp:395;[BuildingBlocks] %s : Requesting vertex index [3] for a stepped line which only has 3 vertices - invalid!",
-				"CBuildingBlocks_LineSceneNode::GetVertex");
-			break;
-		}
-	}
-
-	return Vec2(0.0f, 0.0f);
 }

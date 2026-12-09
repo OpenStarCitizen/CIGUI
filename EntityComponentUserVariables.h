@@ -162,13 +162,47 @@ public:
 
 	virtual void Reset();
 
-	static const char* GetProfileMarker_RWES() { return "CEntityComponentUserVariables::RegisterWithExternalSystems"; }
-	static const char* GetProfileMarker_UFES() { return "CEntityComponentUserVariables::UnregisterFromExternalSystems"; }
-	static const char* GetProfileMarker_DONE() { return "CEntityComponentUserVariables::Done"; }
-	static const char* GetProfileMarker_Unregister() { return "CEntityComponentUserVariables::Unregister"; }
-	static const char* GetProfileMarker_Initialize() { return "CEntityComponentUserVariables::Initialize"; }
-	static const char* GetProfileMarker_PostInitialize() { return "CEntityComponentUserVariables::PostInitialize"; }
-	static const char* GetProfileMarker_SpawnBatchComplete() { return "CEntityComponentUserVariables::OnSpawnBatchComplete"; }
+	virtual EStringHandle GetProfileMarker_RWES() const override
+	{
+		static EStringHandle s_profileMarker = gEnv->pCigProfile->FetchScopeHandle("RegisterWithExternalSystems (%s)", "EntityComponentUserVariables");
+		return s_profileMarker;
+	}
+
+	virtual EStringHandle GetProfileMarker_UFES() const override
+	{
+		static EStringHandle s_profileMarker = gEnv->pCigProfile->FetchScopeHandle("UnregisterFromExternalSystems (%s)", "EntityComponentUserVariables");
+		return s_profileMarker;
+	}
+
+	virtual EStringHandle GetProfileMarker_DONE() const override
+	{
+		static EStringHandle s_profileMarker = gEnv->pCigProfile->FetchScopeHandle("DONE (%s)", "EntityComponentUserVariables");
+		return s_profileMarker;
+	}
+
+	virtual EStringHandle GetProfileMarker_Unregister() const override
+	{
+		static EStringHandle s_profileMarker = gEnv->pCigProfile->FetchScopeHandle("Unregister (%s)", "EntityComponentUserVariables");
+		return s_profileMarker;
+	}
+
+	virtual EStringHandle GetProfileMarker_Initialize() const override
+	{
+		static EStringHandle s_profileMarker = gEnv->pCigProfile->FetchScopeHandle("Initialize (%s)", "EntityComponentUserVariables");
+		return s_profileMarker;
+	}
+
+	virtual EStringHandle GetProfileMarker_PostInitialize() const override
+	{
+		static EStringHandle s_profileMarker = gEnv->pCigProfile->FetchScopeHandle("PostInitialize (%s)", "EntityComponentUserVariables");
+		return s_profileMarker;
+	}
+
+	virtual EStringHandle GetProfileMarker_SpawnBatchComplete() const override
+	{
+		static EStringHandle s_profileMarker = gEnv->pCigProfile->FetchScopeHandle("SpawnBatchComplete (%s)", "EntityComponentUserVariables");
+		return s_profileMarker;
+	}
 
 	static SComponentUpdateFunction __RegisterUpdate0__();
 

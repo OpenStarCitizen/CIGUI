@@ -211,6 +211,7 @@ protected:
 
 	virtual bool DoesSupportCursor() const override { return false; }
 	virtual bool ShouldCreate2DRenderer() const override { return false; }
+	virtual void OnRevived() override;
 	virtual IBuildingBlocksRenderer* CreatePrimitiveRenderer(IEntityComponentUIPrimitiveRenderNode& rService) override;
 
 public:

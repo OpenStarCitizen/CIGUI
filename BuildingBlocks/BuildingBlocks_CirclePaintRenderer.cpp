@@ -76,11 +76,7 @@ void CBuildingBlocks_CirclePaintRenderer::OnActivate()
 		return;
 	}
 
-	if (m_pPreviewScene == nullptr)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-	}
+	CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 	CryStackStringT<char, 512> baseName = GetBaseObjectName();
 	baseName.append("_Circle");

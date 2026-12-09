@@ -176,9 +176,8 @@ bool CBuildingBlocks_BasePaintRenderer::CalculateClippingData(const CBuildingBlo
 	const float boxMaxZ = std::max(std::max(corner0.z, corner1.z), std::max(corner2.z, corner3.z));
 
 	const Vec3 boxSize(boxMaxX - boxMinX, boxMaxY - boxMinY, boxMaxZ - boxMinZ);
-	const Vec3 boxOffset(boxMinX, boxMinY, boxMinZ);
-	const Matrix33_tpl<float> clipAncestorRot(pClipAncestor->m_cachedRotation);
-	m_clippingData.offset = boxOffset + clipAncestorRot * boxOffset;
+	const Vec3 offsetOrigin(boxMinX - corner0.x, boxMinY - corner0.y, boxMinZ - corner0.z);
+	m_clippingData.offset = pClipAncestor->m_cachedRotation * offsetOrigin;
 	m_clippingData.clipOffset = Vec3(
 		(boxSize.x - contentSize.x) * 0.5f,
 		(boxSize.y - contentSize.y) * 0.5f,
@@ -216,8 +215,8 @@ bool CBuildingBlocks_BasePaintRenderer::CalculateClippingData(const CBuildingBlo
 			if (const CBuildingBlocks_BorderPolicy* const pAncestorBorder = pAncestor->QueryPolicy<CBuildingBlocks_BorderPolicy>())
 			{
 				const SBuildingBlocks_CalculatedBorderData& rAncestorBorderData = pAncestorBorder->GetCalculatedBorderData();
-				borderLeft = rAncestorBorderData.m_TW;
-				borderTop = rAncestorBorderData.m_LW;
+				borderTop = rAncestorBorderData.m_TW;
+				borderLeft = rAncestorBorderData.m_LW;
 				ancestorMaxX -= rAncestorBorderData.m_RW;
 				ancestorMaxY -= rAncestorBorderData.m_BW;
 			}
@@ -226,31 +225,24 @@ bool CBuildingBlocks_BasePaintRenderer::CalculateClippingData(const CBuildingBlo
 			clipMinY = std::max(clipMinY, pAncestor->m_cachedTranslation.y);
 			clipMaxX = std::min(clipMaxX, ancestorMaxX - localPos.x);
 			clipMaxY = std::min(clipMaxY, ancestorMaxY - localPos.y);
-			(void)borderLeft;
-			(void)borderTop;
 		}
 	}
 
 	Vec4 newClipRect(0.0f, 0.0f, contentSize.x, contentSize.y);
-	if (clipMaxX > clipMinX && clipMaxY > clipMinY)
+	const Vec3 scaleRatio(
+		m_rSceneNode->m_cachedScale.x / std::max(pClipAncestor->m_cachedScale.x, 1e-6f),
+		m_rSceneNode->m_cachedScale.y / std::max(pClipAncestor->m_cachedScale.y, 1e-6f),
+		m_rSceneNode->m_cachedScale.z / std::max(pClipAncestor->m_cachedScale.z, 1e-6f));
+	const Vec3 clipDelta = !m_rSceneNode->m_cachedRotation * Vec3(
+		(clippedTopLeft.x - clipMinX) / scaleRatio.x,
+		(clippedTopLeft.y - clipMinY) / scaleRatio.y,
+		clippedTopLeft.z);
+	if (clipDelta.x < 0.0f || clipDelta.y < 0.0f || clipMaxX < boxSize.x || clipMaxY < boxSize.y)
 	{
-		const Vec3 scaleRatio(
-			m_rSceneNode->m_cachedScale.x / std::max(pClipAncestor->m_cachedScale.x, 1e-6f),
-			m_rSceneNode->m_cachedScale.y / std::max(pClipAncestor->m_cachedScale.y, 1e-6f),
-			m_rSceneNode->m_cachedScale.z / std::max(pClipAncestor->m_cachedScale.z, 1e-6f));
-		const Vec3 clipDelta = nodeRotMat.GetInverted() * Vec3(
-			(clippedTopLeft.x - clipMinX) / scaleRatio.x,
-			(clippedTopLeft.y - clipMinY) / scaleRatio.y,
-			clippedTopLeft.z);
-		(void)clipDelta;
-		newClipRect.x = std::max(0.0f, clipMinX);
-		newClipRect.y = std::max(0.0f, clipMinY);
-		newClipRect.z = std::min(contentSize.x, clipMaxX);
-		newClipRect.w = std::min(contentSize.y, clipMaxY);
-	}
-	else
-	{
-		newClipRect = Vec4(0.0f, 0.0f, 0.0f, 0.0f);
+		newClipRect.x = std::max(borderLeft - clipDelta.x, 0.0f);
+		newClipRect.y = std::max(borderTop - clipDelta.y, 0.0f);
+		newClipRect.z = std::min(clipMaxX, boxSize.x);
+		newClipRect.w = std::min(clipMaxY, boxSize.y);
 	}
 
 	const bool changed = (newClipRect.x != m_clippingData.clipRect.x)
@@ -356,13 +348,7 @@ void CBuildingBlocks_BasePaintRenderer::OnUpdate()
 
 void CBuildingBlocks_BasePaintRenderer::OnActivate()
 {
-	if (!m_objectOrderKey.IsValid())
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_objectOrderKey.IsValid();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BasePaintRenderer.cpp:416;[BuildingBlocks] %s : Invalid object order key for '%s'",
-			"CBuildingBlocks_BasePaintRenderer::OnActivate",
-			m_rSceneNode->m_rDef->m_name.c_str());
-	}
+	CRY_ASSERT_MESSAGE(m_objectOrderKey.IsValid(), "[BuildingBlocks] %s : Invalid object order key for '%s'", "CBuildingBlocks_BasePaintRenderer::OnActivate", m_rSceneNode->m_rDef->m_name.c_str());
 
 	const bool hasFillOrSegmented = m_rSceneNode->GetField(EBuildingBlocksBooleanField::EnableBackground)
 		|| m_rSceneNode->GetField(EBuildingBlocksBooleanField::EnableSegmentedFill);
@@ -400,11 +386,7 @@ void CBuildingBlocks_BasePaintRenderer::OnActivate()
 			name.append("_Base");
 
 			const bool sortViaPivot = m_rSceneNode->DoesSortViaPivot();
-			if (m_pPreviewScene == nullptr)
-			{
-				cigHandleCodeAssertStaticMessage(
-					"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-			}
+			CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 			const SPaintObjectCreationParams params(
 				name.c_str(),
@@ -480,11 +462,7 @@ void CBuildingBlocks_BasePaintRenderer::OnActivateSVG()
 	{
 		if (m_pSVGHandler == nullptr || m_pSVGHandler->GetType() == IRenderPaintSVG::STATIC)
 		{
-			if (m_pPreviewScene == nullptr)
-			{
-				cigHandleCodeAssertStaticMessage(
-					"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-			}
+			CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 			std::unique_ptr<SRenderPaintDynamicSVG> pDynamicSVG = std::make_unique<SRenderPaintDynamicSVG>(
 				*this,
@@ -502,11 +480,7 @@ void CBuildingBlocks_BasePaintRenderer::OnActivateSVG()
 	{
 		if (m_pSVGHandler == nullptr || m_pSVGHandler->GetType() != IRenderPaintSVG::STATIC)
 		{
-			if (m_pPreviewScene == nullptr)
-			{
-				cigHandleCodeAssertStaticMessage(
-					"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-			}
+			CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 			m_pSVGHandler = std::make_unique<SRenderPaintStaticSVG>(
 				*this,
@@ -521,11 +495,7 @@ void CBuildingBlocks_BasePaintRenderer::OnActivateSVG()
 	else
 	{
 		const char* const pAssetName = m_rSceneNode->Development_GetAssetName();
-		cigHandleDataAssertDynamicMessageImpl(
-			pAssetName,
-			static_cast<EDevTeam>(34),
-			"false;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BasePaintRenderer.cpp:531;Neither SVG or SLUG file exists under path '%s'",
-			filePath.c_str());
+		CRY_ASSERT_DATA(pAssetName, static_cast<EDevTeam>(34), false, "Neither SVG or SLUG file exists under path '%s'", filePath.c_str());
 	}
 }
 

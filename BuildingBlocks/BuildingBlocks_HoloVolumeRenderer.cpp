@@ -216,11 +216,7 @@ void CBuildingBlocks_HoloVolumeRenderer::OnActivate()
 
 	IBuildingBlocksCanvasEnvironment* const pEnvironment = m_rHoloVolumeNode->GetEffectiveEnvironment();
 	const IEntityPtr pEntity = pEnvironment ? pEnvironment->GetHostPtr() : IEntityPtr();
-	if (!pEntity || pEntity->IsRemoving())
-	{
-		cigHandleCodeAssertStaticMessage(
-			"pEntity && !pEntity->IsRemoving();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_HoloVolumeRenderer.cpp:294;");
-	}
+	CRY_ASSERT(pEntity && !pEntity->IsRemoving());
 
 	if (pEntity && !pEntity->IsRemoving())
 	{
@@ -492,12 +488,7 @@ void CBuildingBlocks_HoloVolumeRenderer::OnMoveToZone(IZone* pZone)
 
 void CBuildingBlocks_HoloVolumeRenderer::CreateWrapper()
 {
-	if (m_pEntityWrapper != nullptr)
-	{
-		cigHandleCodeAssertDynamicMessageImpl(
-			"m_pEntityWrapper == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_HoloVolumeRenderer.cpp:524;[BuildingBlocks] %s creating a wrapper where a wrapper already exists",
-			"CBuildingBlocks_HoloVolumeRenderer::CreateWrapper");
-	}
+	CRY_ASSERT_MESSAGE(m_pEntityWrapper == nullptr, "[BuildingBlocks] %s creating a wrapper where a wrapper already exists", "CBuildingBlocks_HoloVolumeRenderer::CreateWrapper");
 
 	const CryStringT<char> defaultGeoPath("Objects/default/primitive_sphere_noproxy.cgf");
 	CryStringT<char> cacheKey = CBuildingBlocks_GeometryEntitySpawner::CreateCacheKey(defaultGeoPath, CryStringT<char>());
@@ -567,11 +558,7 @@ void CBuildingBlocks_HoloVolumeRenderer::UpdateTransform()
 		IBuildingBlocksCanvasEnvironment* const pEnvironment = m_rHoloVolumeNode->GetEffectiveEnvironment();
 		if (const IEntityPtr pEntity = pEnvironment ? pEnvironment->GetHostPtr() : IEntityPtr())
 		{
-			if (m_pPreviewScene == nullptr)
-			{
-				cigHandleCodeAssertStaticMessage(
-					"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-			}
+			CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 			const QuatTS_tpl<double> centeredQTS(localWorldTM);
 			const QuatTS_tpl<double> finalTransform = m_pPreviewScene->GetSceneTransform() * centeredQTS;

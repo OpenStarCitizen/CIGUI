@@ -30,18 +30,10 @@ public:
 	{
 		CBuildingBlocks_ImageSceneNode::StaticInitialize();
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ImageSceneNode.cpp:54;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ImageSceneNode.cpp:55;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 
@@ -109,13 +101,9 @@ CBuildingBlocks_SceneNode* SBuildingBlocks_WidgetImageDef::CreateSceneNode(
 
 void SBuildingBlocks_WidgetImageDef::ClearCloneTarget()
 {
-	SBuildingBlocks_WidgetDisplayBaseDef::ClearCloneTarget();
 	for (SBuildingBlocks_ColorPicker& picker : m_colorPickers)
 	{
-		if (picker.m_markerNodeDef)
-		{
-			picker.m_markerNodeDef->ClearCloneTarget();
-		}
+		picker.m_markerNodeDef = DataCoreStructPtr<SBuildingBlocks_WidgetBaseDef>();
 	}
 }
 
@@ -192,56 +180,48 @@ CBuildingBlocks_ImageSceneNode::CBuildingBlocks_ImageSceneNode(
 
 bool CBuildingBlocks_ImageSceneNode::CanMultiSelect() const
 {
-	return false;
+	return m_colorPick.m_handles.size() > 1;
 }
 
 bool CBuildingBlocks_ImageSceneNode::GetIsNavigable() const
 {
-	return !m_colorPick.m_handles.empty() && CBuildingBlocks_SceneNode::GetIsNavigable();
+	return !m_rImageDef->m_colorPickers.empty();
 }
 
 bool CBuildingBlocks_ImageSceneNode::GetNavigableElements(std::vector<SNavigableElement>& rOUT_elements)
 {
-	if (!m_colorPick.m_handles.empty() && !GetField(EBuildingBlocksBooleanField::Disabled))
+	if (m_rDef->m_interactions.m_blocksNavigation
+		|| GetField(EBuildingBlocksBooleanField::Disabled)
+		|| !HasBoolFlag(2u))
 	{
-		const Vec2 screenPos = CalcScreenPosition();
-		rOUT_elements.push_back(SNavigableElement(this, screenPos));
-		return true;
+		return false;
 	}
-	return CBuildingBlocks_SceneNode::GetNavigableElements(rOUT_elements);
+
+	for (const SColorPick::SHandle& rHandle : m_colorPick.m_handles)
+	{
+		const CBuildingBlocks_SceneNode* const pNode = rHandle.m_pSceneNode;
+		const Matrix34 transform(
+			pNode->GetScale(static_cast<ESceneNodeCoordinateSpace>(0)),
+			pNode->GetRotation(static_cast<ESceneNodeCoordinateSpace>(0)),
+			pNode->GetTranslation(static_cast<ESceneNodeCoordinateSpace>(0)));
+		if (transform.Determinant() < FLT_EPSILON)
+		{
+			return false;
+		}
+		const Vec3 handlePos = transform.TransformPoint(pNode->GetSize() * 0.5f);
+		rOUT_elements.emplace_back(handlePos, this);
+	}
+	return true;
 }
 
 bool CBuildingBlocks_ImageSceneNode::CanBeHeld() const
 {
-	return !m_colorPick.m_handles.empty();
+	return m_rDef->m_interactions.m_canInteract && !m_colorPick.m_handles.empty();
 }
 
 void CBuildingBlocks_ImageSceneNode::OnSizeChange(const Vec3& rPreviousSize)
 {
-	CBuildingBlocks_SceneNode::OnSizeChange(rPreviousSize);
 	SetDirty(0x80000uLL);
-}
-
-void CBuildingBlocks_ImageSceneNode::OnPostInitialize()
-{
-	CBuildingBlocks_SceneNode::OnPostInitialize();
-
-	m_colorPick.m_handles.resize(m_rImageDef->m_colorPickers.size());
-	for (size_t i = 0; i < m_rImageDef->m_colorPickers.size(); ++i)
-	{
-		const SBuildingBlocks_ColorPicker& picker = m_rImageDef->m_colorPickers[i];
-		SColorPick::SHandle& handle = m_colorPick.m_handles[i];
-		handle.m_pSceneNode = picker.m_markerNodeDef
-			? GetChildSceneNodeFromDef(picker.m_markerNodeDef.get())
-			: nullptr;
-	}
-
-	if (!m_colorPick.m_handles.empty())
-	{
-		m_colorPick.m_selectedHandleIndex = 0;
-	}
-
-	OnSetNamespace(m_namespaceURL);
 }
 
 void CBuildingBlocks_ImageSceneNode::OnPreUpdate()
@@ -303,29 +283,89 @@ void CBuildingBlocks_ImageSceneNode::OnPreUpdate()
 
 void CBuildingBlocks_ImageSceneNode::OnCursorMove(const Vec3& rPos, IEntityPtr userPtr)
 {
-	CBuildingBlocks_SceneNode::OnCursorMove(rPos, userPtr);
-
-	if (m_buttonDown != 0)
+	if (m_buttonDown != 0 && !m_colorPick.m_handles.empty())
 	{
-		m_normalisedCursorPos.x = clamp_tpl(rPos.x, 0.0f, 1.0f);
-		m_normalisedCursorPos.y = clamp_tpl(rPos.y, 0.0f, 1.0f);
 		UpdateColor();
 	}
 }
 
 void CBuildingBlocks_ImageSceneNode::OnButtonDown(int buttonId, const Vec3& rPos, IEntityPtr userPtr)
 {
-	CBuildingBlocks_SceneNode::OnButtonDown(buttonId, rPos, userPtr);
-
-	if (!m_colorPick.m_handles.empty())
+	if (m_colorPick.m_handles.empty())
 	{
-		if (m_colorPick.m_selectedHandleIndex == -1)
+		return;
+	}
+
+	m_colorPick.m_selectedHandleIndex = -1;
+	float bestDistSq = FLT_MAX;
+	for (size_t i = 0; i < m_colorPick.m_handles.size(); ++i)
+	{
+		const CBuildingBlocks_SceneNode* const pHandleNode = m_colorPick.m_handles[i].m_pSceneNode;
+		const float dx = pHandleNode->GetField(EBuildingBlocksNumberField::AnchorX) - m_normalisedCursorPos.x;
+		const float dy = pHandleNode->GetField(EBuildingBlocksNumberField::AnchorY) - m_normalisedCursorPos.y;
+		const float distSq = dx * dx + dy * dy;
+		if (distSq < bestDistSq)
 		{
-			m_colorPick.m_selectedHandleIndex = 0;
+			bestDistSq = distSq;
+			m_colorPick.m_selectedHandleIndex = static_cast<int64>(i);
 		}
-		m_normalisedCursorPos.x = clamp_tpl(rPos.x, 0.0f, 1.0f);
-		m_normalisedCursorPos.y = clamp_tpl(rPos.y, 0.0f, 1.0f);
-		UpdateColor();
+	}
+
+	if (m_colorPick.m_selectedHandleIndex != -1 && m_colorPick.m_selectedHandleIndexURL.IsValid())
+	{
+		if (IBindingsVariableService* const pVarService = m_pEnvironment->GetVariableService())
+		{
+			pVarService->RequestModifyVariable(
+				m_colorPick.m_selectedHandleIndexURL,
+				m_pEnvironment->GetUserPtr(),
+				m_colorPick.m_selectedHandleIndex,
+				true);
+		}
+	}
+
+	if (!m_isActivated && m_colorPick.m_selectedHandleIndex != -1)
+	{
+		SColorPick::SHandle& rHandle = m_colorPick.m_handles[static_cast<size_t>(m_colorPick.m_selectedHandleIndex)];
+		Vec2 localCursorPos = m_normalisedCursorPos;
+		if (const SBuildingBlocks_ShapeBase* const pShape = m_rDef->m_interactions.m_boundRestrictionShape.get())
+		{
+			pShape->RestrictCursor(localCursorPos, Development_GetAssetName());
+		}
+
+		IBindingsVariableService* const pVarService = m_pEnvironment->GetVariableService();
+		const ColorB newCol = GetColorUnderCursor(localCursorPos);
+
+		if (!rHandle.m_colorVariableURL.IsValid())
+		{
+			rHandle.m_pSceneNode->SetField(EBuildingBlocksColorField::FillColor, newCol, static_cast<EFieldModifyReason::Enum>(1));
+		}
+		else if (pVarService != nullptr)
+		{
+			const int64 packedColor = static_cast<int64>(
+				(static_cast<uint32>(newCol.a) << 24)
+				| (static_cast<uint32>(newCol.b) << 16)
+				| (static_cast<uint32>(newCol.g) << 8)
+				| static_cast<uint32>(newCol.r));
+			pVarService->RequestModifyVariable(rHandle.m_colorVariableURL, m_pEnvironment->GetUserPtr(), packedColor, true);
+		}
+
+		if (!rHandle.m_anchorXURL.IsValid())
+		{
+			rHandle.m_pSceneNode->SetField(EBuildingBlocksNumberField::AnchorX, localCursorPos.x, static_cast<EFieldModifyReason::Enum>(1));
+		}
+		else if (pVarService != nullptr)
+		{
+			pVarService->RequestModifyVariable(rHandle.m_anchorXURL, m_pEnvironment->GetUserPtr(), localCursorPos.x);
+		}
+
+		if (!rHandle.m_anchorYURL.IsValid())
+		{
+			rHandle.m_pSceneNode->SetField(EBuildingBlocksNumberField::AnchorY, localCursorPos.y, static_cast<EFieldModifyReason::Enum>(1));
+		}
+		else if (pVarService != nullptr)
+		{
+			pVarService->RequestModifyVariable(rHandle.m_anchorYURL, m_pEnvironment->GetUserPtr(), localCursorPos.y);
+		}
 	}
 }
 
@@ -336,83 +376,91 @@ void CBuildingBlocks_ImageSceneNode::OnButtonUp(int buttonId, const Vec3& rPos, 
 
 void CBuildingBlocks_ImageSceneNode::OnClearNamespace()
 {
-	CBuildingBlocks_SceneNode::OnClearNamespace();
-	if (IBindingsVariableService* const pVariableService = m_pEnvironment ? m_pEnvironment->GetVariableService() : nullptr)
+	if (m_colorPick.m_handles.empty())
 	{
-		if (m_colorPick.m_selectedHandleIndexURL.IsValid())
-		{
-			pVariableService->RemoveVariableListener(m_colorPick.m_selectedHandleIndexURL, this, true);
-		}
+		return;
+	}
+
+	if (IBindingsVariableService* const pVariableService = m_pEnvironment->GetVariableService())
+	{
 		for (SColorPick::SHandle& handle : m_colorPick.m_handles)
 		{
+			if (handle.m_colorVariableURL.IsValid())
+			{
+				pVariableService->RemoveVariableListener(handle.m_colorVariableURL, this, true);
+				handle.m_colorVariableURL.Reset();
+			}
 			if (handle.m_anchorXURL.IsValid())
 			{
 				pVariableService->RemoveVariableListener(handle.m_anchorXURL, this, true);
+				handle.m_anchorXURL.Reset();
 			}
 			if (handle.m_anchorYURL.IsValid())
 			{
 				pVariableService->RemoveVariableListener(handle.m_anchorYURL, this, true);
+				handle.m_anchorYURL.Reset();
 			}
-			if (handle.m_colorVariableURL.IsValid())
-			{
-				pVariableService->RemoveVariableListener(handle.m_colorVariableURL, this, true);
-			}
-			handle.m_anchorXURL.Clear();
-			handle.m_anchorYURL.Clear();
-			handle.m_colorVariableURL.Clear();
 		}
 	}
-	m_colorPick.m_selectedHandleIndexURL.Clear();
+
+	m_colorPick.m_handles.clear();
 }
 
 void CBuildingBlocks_ImageSceneNode::OnSetNamespace(const CBindingsURL& rNamespaceURL)
 {
-	CBuildingBlocks_SceneNode::OnSetNamespace(rNamespaceURL);
-
-	if (!m_rImageDef->m_colorPickerHandleIndexURL.empty())
+	if (m_rImageDef->m_colorPickers.empty() || !m_colorPick.m_handles.empty())
 	{
-		AddAsListener(m_rImageDef->m_colorPickerHandleIndexURL.c_str(), m_colorPick.m_selectedHandleIndexURL);
+		return;
 	}
 
-	if (IBindingsVariableService* const pVariableService = m_pEnvironment ? m_pEnvironment->GetVariableService() : nullptr)
+	IBindingsVariableService* const pVariableService = m_pEnvironment->GetVariableService();
+	m_colorPick.m_selectedHandleIndexURL = Bindings_CreateRelativePathURL(
+		rNamespaceURL,
+		m_rImageDef->m_colorPickerHandleIndexURL.c_str());
+
+	std::vector<CBuildingBlocks_SceneNode*, TempAllocator<CBuildingBlocks_SceneNode*>> foundChildren;
+	foundChildren.reserve(m_rImageDef->m_colorPickers.size());
+	for (const SBuildingBlocks_ColorPicker& picker : m_rImageDef->m_colorPickers)
 	{
-		for (size_t i = 0; i < m_colorPick.m_handles.size() && i < m_rImageDef->m_colorPickers.size(); ++i)
+		foundChildren.push_back(GetChildSceneNodeFromDef(picker.m_markerNodeDef.get()));
+	}
+
+	m_colorPick.m_handles.reserve(m_rImageDef->m_colorPickers.size());
+	for (size_t i = 0; i < m_rImageDef->m_colorPickers.size(); ++i)
+	{
+		const SBuildingBlocks_ColorPicker& picker = m_rImageDef->m_colorPickers[i];
+		CBuildingBlocks_SceneNode* pNode = foundChildren[i];
+		if (pNode == nullptr && picker.m_markerNodeDef)
 		{
-			const SBuildingBlocks_ColorPicker& picker = m_rImageDef->m_colorPickers[i];
-			SColorPick::SHandle& handle = m_colorPick.m_handles[i];
+			pNode = m_pEnvironment->CreateNode(
+				picker.m_markerNodeDef.get(),
+				this,
+				rNamespaceURL,
+				true);
+		}
+		if (pNode != nullptr)
+		{
+			SColorPick::SHandle handle;
+			handle.m_pSceneNode = pNode;
+			handle.m_colorVariableURL = Bindings_CreateRelativePathURL(rNamespaceURL, picker.m_outputColorVariableURL.c_str());
+			handle.m_anchorXURL = Bindings_CreateRelativePathURL(rNamespaceURL, picker.m_anchorXVariableURL.c_str());
+			handle.m_anchorYURL = Bindings_CreateRelativePathURL(rNamespaceURL, picker.m_anchorYVariableURL.c_str());
+			m_colorPick.m_handles.push_back(handle);
 
-			const CryStringT<char>& anchorXStr = (i == 0)
-				? GetField(EBuildingBlocksStringField::ImageColorPickerAnchorXURL0)
-				: CryStringT<char>(picker.m_anchorXVariableURL.c_str());
-			const CryStringT<char>& anchorYStr = (i == 0)
-				? GetField(EBuildingBlocksStringField::ImageColorPickerAnchorYURL0)
-				: CryStringT<char>(picker.m_anchorYVariableURL.c_str());
-			const CryStringT<char>& colorStr = (i == 0)
-				? GetField(EBuildingBlocksStringField::ImageColorPickerOutputColorURL0)
-				: CryStringT<char>(picker.m_outputColorVariableURL.c_str());
-
-			if (!anchorXStr.empty())
+			if (pVariableService != nullptr)
 			{
-				handle.m_anchorXURL = Bindings_CreateRelativePathURL(rNamespaceURL, anchorXStr.c_str());
-				if (handle.m_anchorXURL.IsValid())
+				const SColorPick::SHandle& added = m_colorPick.m_handles.back();
+				if (added.m_anchorXURL.IsValid())
 				{
-					pVariableService->AddVariableListener(handle.m_anchorXURL, this);
+					pVariableService->AddVariableListener(added.m_anchorXURL, this);
 				}
-			}
-			if (!anchorYStr.empty())
-			{
-				handle.m_anchorYURL = Bindings_CreateRelativePathURL(rNamespaceURL, anchorYStr.c_str());
-				if (handle.m_anchorYURL.IsValid())
+				if (added.m_anchorYURL.IsValid())
 				{
-					pVariableService->AddVariableListener(handle.m_anchorYURL, this);
+					pVariableService->AddVariableListener(added.m_anchorYURL, this);
 				}
-			}
-			if (!colorStr.empty())
-			{
-				handle.m_colorVariableURL = Bindings_CreateRelativePathURL(rNamespaceURL, colorStr.c_str());
-				if (handle.m_colorVariableURL.IsValid())
+				if (added.m_colorVariableURL.IsValid())
 				{
-					pVariableService->AddVariableListener(handle.m_colorVariableURL, this);
+					pVariableService->AddVariableListener(added.m_colorVariableURL, this);
 				}
 			}
 		}
@@ -421,41 +469,52 @@ void CBuildingBlocks_ImageSceneNode::OnSetNamespace(const CBindingsURL& rNamespa
 
 void CBuildingBlocks_ImageSceneNode::OnSetFocused(bool bFocused)
 {
-	CBuildingBlocks_SceneNode::OnSetFocused(bFocused);
-
-	if (!bFocused && m_isActivated)
+	if (!bFocused)
 	{
-		Activate(false);
+		return;
+	}
+
+	float bestDistSq = FLT_MAX;
+	for (size_t i = 0; i < m_colorPick.m_handles.size(); ++i)
+	{
+		const CBuildingBlocks_SceneNode* const pHandleNode = m_colorPick.m_handles[i].m_pSceneNode;
+		const float dx = pHandleNode->GetField(EBuildingBlocksNumberField::AnchorX) - m_normalisedCursorPos.x;
+		const float dy = pHandleNode->GetField(EBuildingBlocksNumberField::AnchorY) - m_normalisedCursorPos.y;
+		const float distSq = dx * dx + dy * dy;
+		if (distSq < bestDistSq)
+		{
+			m_colorPick.m_selectedHandleIndex = static_cast<int64>(i);
+			bestDistSq = distSq;
+			g_pCIGUI->GetInputFocusManager()->SetFocusPosition(CalcScreenPosition());
+		}
 	}
 }
 
 void CBuildingBlocks_ImageSceneNode::OnKilled()
 {
-	CBuildingBlocks_SceneNode::OnKilled();
-
-	if (m_isActivated)
+	if (IBindingsVariableService* const pVariableService = m_pEnvironment->GetVariableService())
 	{
-		Activate(false);
+		for (const SColorPick::SHandle& handle : m_colorPick.m_handles)
+		{
+			if (handle.m_colorVariableURL.IsValid())
+			{
+				pVariableService->RemoveVariableListener(handle.m_colorVariableURL, this, true);
+			}
+			if (handle.m_anchorXURL.IsValid())
+			{
+				pVariableService->RemoveVariableListener(handle.m_anchorXURL, this, true);
+			}
+			if (handle.m_anchorYURL.IsValid())
+			{
+				pVariableService->RemoveVariableListener(handle.m_anchorYURL, this, true);
+			}
+		}
 	}
 }
 
 void CBuildingBlocks_ImageSceneNode::OnVariableUpdatedImpl(const IBindingsVariable& rVariable, const CBindingsURL& rStaticURL)
 {
-	CBuildingBlocks_SceneNode::OnVariableUpdatedImpl(rVariable, rStaticURL);
-
-	if (rStaticURL == m_colorPick.m_selectedHandleIndexURL)
-	{
-		const int64 index = rVariable.AsInteger();
-		if (index >= 0 && static_cast<size_t>(index) < m_colorPick.m_handles.size())
-		{
-			m_colorPick.m_selectedHandleIndex = index;
-		}
-		else
-		{
-			m_colorPick.m_selectedHandleIndex = -1;
-		}
-	}
-
+	IBindingsVariableService* const pVariableService = m_pEnvironment->GetVariableService();
 	for (SColorPick::SHandle& handle : m_colorPick.m_handles)
 	{
 		if (handle.m_pSceneNode == nullptr)
@@ -471,52 +530,62 @@ void CBuildingBlocks_ImageSceneNode::OnVariableUpdatedImpl(const IBindingsVariab
 				static_cast<uint8>((packed >> 8) & 0xFF),
 				static_cast<uint8>((packed >> 16) & 0xFF),
 				static_cast<uint8>((packed >> 24) & 0xFF));
-			handle.m_pSceneNode->UpdateColorField(EBuildingBlocksColorField::FillColor, newCol);
-			handle.m_pSceneNode->DebugGUI_ApplyFieldModificationReason(0x177u, 1);
+			handle.m_pSceneNode->SetField(EBuildingBlocksColorField::FillColor, newCol, static_cast<EFieldModifyReason::Enum>(1));
 
-			const Vec2 pos = GetCursorPosFromColor(newCol);
-			handle.m_pSceneNode->UpdateNumberField(EBuildingBlocksNumberField::AnchorX, pos.x);
-			handle.m_pSceneNode->UpdateNumberField(EBuildingBlocksNumberField::AnchorY, pos.y);
+			if (!m_isActivated && HasBoolFlag(0x200000u) && packed > 0 && m_buttonDown == 0)
+			{
+				const Vec2 testCursor = GetCursorPosFromColor(newCol);
+				if (std::abs(testCursor.x) > 0.0f && std::abs(testCursor.y) > 0.0f)
+				{
+					handle.m_pSceneNode->SetField(EBuildingBlocksNumberField::AnchorX, testCursor.x, static_cast<EFieldModifyReason::Enum>(1));
+					handle.m_pSceneNode->SetField(EBuildingBlocksNumberField::AnchorY, testCursor.y, static_cast<EFieldModifyReason::Enum>(1));
+				}
+			}
 		}
-		else if (rVariable.GetURL() == handle.m_anchorXURL)
+		else
 		{
-			const float anchorX = clamp_tpl(rVariable.AsFloat(), 0.0f, 1.0f);
-			handle.m_pSceneNode->UpdateNumberField(EBuildingBlocksNumberField::AnchorX, anchorX);
-		}
-		else if (rVariable.GetURL() == handle.m_anchorYURL)
-		{
-			const float anchorY = clamp_tpl(rVariable.AsFloat(), 0.0f, 1.0f);
-			handle.m_pSceneNode->UpdateNumberField(EBuildingBlocksNumberField::AnchorY, anchorY);
+			Vec2 anchor(
+				handle.m_pSceneNode->GetField(EBuildingBlocksNumberField::AnchorX),
+				handle.m_pSceneNode->GetField(EBuildingBlocksNumberField::AnchorY));
+
+			if (rVariable.GetURL() == handle.m_anchorXURL)
+			{
+				anchor.x = static_cast<float>(rVariable.AsNumber());
+			}
+			else if (rVariable.GetURL() == handle.m_anchorYURL)
+			{
+				anchor.y = static_cast<float>(rVariable.AsNumber());
+			}
+
+			if (const SBuildingBlocks_ShapeBase* const pShape = m_rDef->m_interactions.m_boundRestrictionShape.get())
+			{
+				pShape->RestrictCursor(anchor, Development_GetAssetName());
+			}
+
+			handle.m_pSceneNode->SetField(EBuildingBlocksNumberField::AnchorX, anchor.x, static_cast<EFieldModifyReason::Enum>(1));
+			handle.m_pSceneNode->SetField(EBuildingBlocksNumberField::AnchorY, anchor.y, static_cast<EFieldModifyReason::Enum>(1));
+
+			const ColorB newCol = GetColorUnderCursor(anchor);
+			if (handle.m_colorVariableURL.IsValid() && pVariableService != nullptr)
+			{
+				const int64 packedColor = static_cast<int64>(
+					(static_cast<uint32>(newCol.a) << 24)
+					| (static_cast<uint32>(newCol.b) << 16)
+					| (static_cast<uint32>(newCol.g) << 8)
+					| static_cast<uint32>(newCol.r));
+				pVariableService->RequestModifyVariable(
+					handle.m_colorVariableURL,
+					m_pEnvironment->GetUserPtr(),
+					packedColor,
+					true);
+			}
 		}
 	}
 }
 
 void CBuildingBlocks_ImageSceneNode::OnPreCullChildrenNodes()
 {
-	CBuildingBlocks_SceneNode::OnPreCullChildrenNodes();
-	if (IBindingsVariableService* const pVariableService = m_pEnvironment ? m_pEnvironment->GetVariableService() : nullptr)
-	{
-		if (m_colorPick.m_selectedHandleIndexURL.IsValid())
-		{
-			pVariableService->RemoveVariableListener(m_colorPick.m_selectedHandleIndexURL, this, true);
-		}
-		for (SColorPick::SHandle& handle : m_colorPick.m_handles)
-		{
-			if (handle.m_anchorXURL.IsValid())
-			{
-				pVariableService->RemoveVariableListener(handle.m_anchorXURL, this, true);
-			}
-			if (handle.m_anchorYURL.IsValid())
-			{
-				pVariableService->RemoveVariableListener(handle.m_anchorYURL, this, true);
-			}
-			if (handle.m_colorVariableURL.IsValid())
-			{
-				pVariableService->RemoveVariableListener(handle.m_colorVariableURL, this, true);
-			}
-		}
-	}
-	m_colorPick.m_selectedHandleIndexURL.Clear();
+	OnClearNamespace();
 }
 
 void CBuildingBlocks_ImageSceneNode::OnUncullChildrenNodes()
@@ -534,7 +603,15 @@ void CBuildingBlocks_ImageSceneNode::OnUIAction(EGameActions::Enum actionId, int
 
 	if (actionId == EGameActions::ui_select)
 	{
-		Activate(!m_isActivated);
+		if (m_isActivated)
+		{
+			Activate(false);
+			m_pEnvironment->IncrementFocus(false);
+		}
+		else
+		{
+			Activate(true);
+		}
 		return;
 	}
 
@@ -547,35 +624,51 @@ void CBuildingBlocks_ImageSceneNode::OnUIAction(EGameActions::Enum actionId, int
 		return;
 	}
 
-	if (!m_isActivated)
+	if (actionId == EGameActions::ui_left)
 	{
-		g_pCIGUI->GetInputFocusManager()->EscapeNavigable(actionId);
+		if (m_normalisedCursorPos.x <= 0.0f)
+		{
+			g_pCIGUI->GetInputFocusManager()->EscapeNavigable(actionId);
+			return;
+		}
+		m_normalisedCursorPos.x = std::max(0.0f, m_normalisedCursorPos.x - GetField(EBuildingBlocksNumberField::ImageColorPickerStepSizeX));
+		UpdateColor();
 		return;
 	}
 
-	const float stepX = (m_localColorPickerStepSizeX > 0.0f) ? m_localColorPickerStepSizeX : 0.01f;
-	const float stepY = (m_localColorPickerStepSizeY > 0.0f) ? m_localColorPickerStepSizeY : 0.01f;
-
-	switch (actionId)
+	if (actionId == EGameActions::ui_right)
 	{
-	case EGameActions::ui_up:
-		m_normalisedCursorPos.y = clamp_tpl(m_normalisedCursorPos.y - stepY, 0.0f, 1.0f);
+		if (m_normalisedCursorPos.x >= 1.0f)
+		{
+			g_pCIGUI->GetInputFocusManager()->EscapeNavigable(actionId);
+			return;
+		}
+		m_normalisedCursorPos.x = std::min(1.0f, m_normalisedCursorPos.x + GetField(EBuildingBlocksNumberField::ImageColorPickerStepSizeX));
 		UpdateColor();
-		break;
-	case EGameActions::ui_down:
-		m_normalisedCursorPos.y = clamp_tpl(m_normalisedCursorPos.y + stepY, 0.0f, 1.0f);
+		return;
+	}
+
+	if (actionId == EGameActions::ui_up)
+	{
+		if (m_normalisedCursorPos.y <= 0.0f)
+		{
+			g_pCIGUI->GetInputFocusManager()->EscapeNavigable(actionId);
+			return;
+		}
+		m_normalisedCursorPos.y = std::max(0.0f, m_normalisedCursorPos.y - GetField(EBuildingBlocksNumberField::ImageColorPickerStepSizeY));
 		UpdateColor();
-		break;
-	case EGameActions::ui_left:
-		m_normalisedCursorPos.x = clamp_tpl(m_normalisedCursorPos.x - stepX, 0.0f, 1.0f);
+		return;
+	}
+
+	if (actionId == EGameActions::ui_down)
+	{
+		if (m_normalisedCursorPos.y >= 1.0f)
+		{
+			g_pCIGUI->GetInputFocusManager()->EscapeNavigable(actionId);
+			return;
+		}
+		m_normalisedCursorPos.y = std::min(1.0f, m_normalisedCursorPos.y + GetField(EBuildingBlocksNumberField::ImageColorPickerStepSizeY));
 		UpdateColor();
-		break;
-	case EGameActions::ui_right:
-		m_normalisedCursorPos.x = clamp_tpl(m_normalisedCursorPos.x + stepX, 0.0f, 1.0f);
-		UpdateColor();
-		break;
-	default:
-		break;
 	}
 }
 
@@ -606,47 +699,72 @@ uint8 CBuildingBlocks_ImageSceneNode::GetSupportedRenderers() const
 
 bool CBuildingBlocks_ImageSceneNode::IsWithinShapeBounds(const Vec2& rNormalisedCursorPos) const
 {
-	return rNormalisedCursorPos.x >= 0.0f
-		&& rNormalisedCursorPos.x <= 1.0f
-		&& rNormalisedCursorPos.y >= 0.0f
-		&& rNormalisedCursorPos.y <= 1.0f;
+	if (!m_rImageDef->m_colorPickers.empty())
+	{
+		return true;
+	}
+	if (const SBuildingBlocks_ShapeBase* const pShape = m_rDef->m_interactions.m_boundRestrictionShape.get())
+	{
+		return pShape->CursorInBounds(rNormalisedCursorPos, m_rDef->m_name.c_str());
+	}
+	return true;
 }
 
 Vec2 CBuildingBlocks_ImageSceneNode::CalcScreenPosition() const
 {
-	const Vec2 size = GetSize();
-	const Vec3_tpl<double> objectPosDouble(
-		static_cast<double>(size.x * m_normalisedCursorPos.x),
-		static_cast<double>(size.y * m_normalisedCursorPos.y),
-		0.0);
-
-	const CBuildingBlocks_SceneNode* pNode = this;
-	while (pNode != nullptr)
+	if (m_colorPick.m_selectedHandleIndex >= 0
+		&& static_cast<size_t>(m_colorPick.m_selectedHandleIndex) < m_colorPick.m_handles.size())
 	{
-		if (IPickableObject* const pPickable = pNode->GetPickableObject())
+		const CBuildingBlocks_SceneNode* const pHandleNode = m_colorPick.m_handles[static_cast<size_t>(m_colorPick.m_selectedHandleIndex)].m_pSceneNode;
+		const Matrix34 transform(
+			pHandleNode->GetScale(static_cast<ESceneNodeCoordinateSpace>(0)),
+			pHandleNode->GetRotation(static_cast<ESceneNodeCoordinateSpace>(0)),
+			pHandleNode->GetTranslation(static_cast<ESceneNodeCoordinateSpace>(0)));
+		if (transform.Determinant() < FLT_EPSILON)
 		{
-			const Vec3_tpl<double> transformed = pPickable->TransformObjectPosition(objectPosDouble);
-			return Vec2_tpl<float>(static_cast<float>(transformed.x), static_cast<float>(transformed.y));
+			return Vec2(0.0f, 0.0f);
 		}
-		pNode = pNode->m_parentNode;
+
+		const Vec3 centerPos = transform.TransformPoint(pHandleNode->GetSize() * 0.5f);
+		for (const CBuildingBlocks_SceneNode* pNode = this; pNode != nullptr; pNode = pNode->m_parentNode)
+		{
+			if (pNode->m_pPickableObject != nullptr)
+			{
+				const Vec3d screenPos = pNode->m_pPickableObject->TransformObjectPosition(Vec3d(centerPos));
+				return Vec2(static_cast<float>(screenPos.x), static_cast<float>(screenPos.y));
+			}
+		}
+
+		if (IBuildingBlocksFlashService* const pFlashService = m_pEnvironment->GetFlashService())
+		{
+			if (const IPickableObject* const pCanvasPickable = pFlashService->GetPickableObject())
+			{
+				const Vec3d screenPos = const_cast<IPickableObject*>(pCanvasPickable)->TransformObjectPosition(Vec3d(centerPos));
+				return Vec2(static_cast<float>(screenPos.x), static_cast<float>(screenPos.y));
+			}
+		}
 	}
 
-	if (IBuildingBlocksFlashService* const pFlashService = m_pEnvironment->GetFlashService())
-	{
-		if (IPickableObject* const pPickable = pFlashService->GetPickableObject())
-		{
-			const Vec3_tpl<double> transformed = pPickable->TransformObjectPosition(objectPosDouble);
-			return Vec2_tpl<float>(static_cast<float>(transformed.x), static_cast<float>(transformed.y));
-		}
-	}
-
-	return Vec2_tpl<float>(m_cachedTranslation.x, m_cachedTranslation.y);
+	return Vec2(m_cachedTranslation.x, m_cachedTranslation.y);
 }
 
 void CBuildingBlocks_ImageSceneNode::Activate(bool activate)
 {
 	m_isActivated = activate;
-	g_pCIGUI->GetInputFocusManager()->SetDpadNavigationEnabled(!activate, GetName());
+	g_pCIGUI->GetInputFocusManager()->SetDpadNavigationEnabled(!activate, m_rDef->m_name.c_str());
+	if (m_isActivated)
+	{
+		OnButtonDown(0, Vec3(ZERO), IEntityPtr());
+		if (m_colorPick.m_selectedHandleIndex >= 0
+			&& static_cast<size_t>(m_colorPick.m_selectedHandleIndex) < m_colorPick.m_handles.size())
+		{
+			if (const CBuildingBlocks_SceneNode* const pHandleNode = m_colorPick.m_handles[static_cast<size_t>(m_colorPick.m_selectedHandleIndex)].m_pSceneNode)
+			{
+				m_normalisedCursorPos.x = pHandleNode->GetField(EBuildingBlocksNumberField::AnchorX);
+				m_normalisedCursorPos.y = pHandleNode->GetField(EBuildingBlocksNumberField::AnchorY);
+			}
+		}
+	}
 }
 
 void CBuildingBlocks_ImageSceneNode::UpdateColor()
@@ -658,27 +776,20 @@ void CBuildingBlocks_ImageSceneNode::UpdateColor()
 	}
 
 	Vec2 localCursorPos = m_normalisedCursorPos;
-	if (const SBuildingBlocks_InteractionBoundRestrictionBaseDef* const pBound = m_rDef->m_interactions.m_boundRestrictionShape.get())
+	if (const SBuildingBlocks_ShapeBase* const pShape = m_rDef->m_interactions.m_boundRestrictionShape.get())
 	{
-		pBound->ApplyBoundRestriction(localCursorPos, Development_GetAssetName());
+		pShape->RestrictCursor(localCursorPos, Development_GetAssetName());
 	}
 
 	SColorPick::SHandle& handle = m_colorPick.m_handles[static_cast<size_t>(m_colorPick.m_selectedHandleIndex)];
 	IBindingsVariableService* const pVariableService = m_pEnvironment ? m_pEnvironment->GetVariableService() : nullptr;
 
-	const Color_tpl<float> floatColor = GetColorUnderCursor(localCursorPos);
-	const ColorB newCol(
-		static_cast<uint8>(clamp_tpl(floatColor.r * 255.0f, 0.0f, 255.0f)),
-		static_cast<uint8>(clamp_tpl(floatColor.g * 255.0f, 0.0f, 255.0f)),
-		static_cast<uint8>(clamp_tpl(floatColor.b * 255.0f, 0.0f, 255.0f)),
-		static_cast<uint8>(clamp_tpl(floatColor.a * 255.0f, 0.0f, 255.0f)));
-
+	const ColorB newCol = GetColorUnderCursor(localCursorPos);
 	if (!handle.m_colorVariableURL.IsValid())
 	{
 		if (handle.m_pSceneNode != nullptr)
 		{
-			handle.m_pSceneNode->UpdateColorField(EBuildingBlocksColorField::FillColor, newCol);
-			handle.m_pSceneNode->DebugGUI_ApplyFieldModificationReason(0x177u, 1);
+			handle.m_pSceneNode->SetField(EBuildingBlocksColorField::FillColor, newCol, static_cast<EFieldModifyReason::Enum>(1));
 		}
 	}
 	else if (pVariableService != nullptr)
@@ -688,58 +799,80 @@ void CBuildingBlocks_ImageSceneNode::UpdateColor()
 			| (static_cast<uint32>(newCol.b) << 16)
 			| (static_cast<uint32>(newCol.g) << 8)
 			| static_cast<uint32>(newCol.r));
-		pVariableService->RequestModifyVariable(handle.m_colorVariableURL, GetEffectiveEnvironment().GetHostPtr(), packedColor, true);
+		pVariableService->RequestModifyVariable(handle.m_colorVariableURL, m_pEnvironment->GetUserPtr(), packedColor, true);
 	}
 
 	if (!handle.m_anchorXURL.IsValid())
 	{
 		if (handle.m_pSceneNode != nullptr)
 		{
-			handle.m_pSceneNode->UpdateNumberField(EBuildingBlocksNumberField::AnchorX, localCursorPos.x);
+			handle.m_pSceneNode->SetField(EBuildingBlocksNumberField::AnchorX, localCursorPos.x, static_cast<EFieldModifyReason::Enum>(1));
 		}
 	}
 	else if (pVariableService != nullptr)
 	{
-		pVariableService->RequestModifyVariable(handle.m_anchorXURL, GetEffectiveEnvironment().GetHostPtr(), localCursorPos.x);
+		pVariableService->RequestModifyVariable(handle.m_anchorXURL, m_pEnvironment->GetUserPtr(), localCursorPos.x);
 	}
 
 	if (!handle.m_anchorYURL.IsValid())
 	{
 		if (handle.m_pSceneNode != nullptr)
 		{
-			handle.m_pSceneNode->UpdateNumberField(EBuildingBlocksNumberField::AnchorY, localCursorPos.y);
+			handle.m_pSceneNode->SetField(EBuildingBlocksNumberField::AnchorY, localCursorPos.y, static_cast<EFieldModifyReason::Enum>(1));
 		}
 	}
 	else if (pVariableService != nullptr)
 	{
-		pVariableService->RequestModifyVariable(handle.m_anchorYURL, GetEffectiveEnvironment().GetHostPtr(), localCursorPos.y);
+		pVariableService->RequestModifyVariable(handle.m_anchorYURL, m_pEnvironment->GetUserPtr(), localCursorPos.y);
 	}
 }
 
-Color_tpl<float> CBuildingBlocks_ImageSceneNode::GetColorUnderCursor(const Vec2& rPos) const
+ColorB CBuildingBlocks_ImageSceneNode::GetColorUnderCursor(const Vec2& rPos) const
 {
-	if (m_pRenderer != nullptr)
+	if (m_pRenderer != nullptr && HasBoolFlag(0x20000u))
 	{
+		Color_tpl<float> floatColor(0.0f, 0.0f, 0.0f, 1.0f);
+		bool valid = false;
 		if (m_pRenderer->GetType() == CBuildingBlocks_ImageFlashRenderer::GetTypeStatic())
 		{
-			return static_cast<const CBuildingBlocks_ImageFlashRenderer*>(m_pRenderer)->GetPixelColour(rPos.x, rPos.y);
+			floatColor = static_cast<const CBuildingBlocks_ImageFlashRenderer*>(m_pRenderer)->GetPixelColour(rPos.x, rPos.y);
+			valid = true;
 		}
-		if (m_pRenderer->GetType() == CBuildingBlocks_ImagePaintRenderer::GetTypeStatic())
+		else if (m_pRenderer->GetType() == CBuildingBlocks_ImagePaintRenderer::GetTypeStatic())
 		{
-			return static_cast<const CBuildingBlocks_ImagePaintRenderer*>(m_pRenderer)->GetPixelColour(rPos.x, rPos.y);
+			floatColor = static_cast<const CBuildingBlocks_ImagePaintRenderer*>(m_pRenderer)->GetPixelColour(rPos.x, rPos.y);
+			valid = true;
+		}
+
+		if (valid)
+		{
+			return ColorB(
+				static_cast<uint8>(floatColor.r * 255.0f),
+				static_cast<uint8>(floatColor.g * 255.0f),
+				static_cast<uint8>(floatColor.b * 255.0f),
+				static_cast<uint8>(floatColor.a * 255.0f));
 		}
 	}
-	return Color_tpl<float>(0.0f, 0.0f, 0.0f, 1.0f);
+	return ColorB(0u, 0u, 0u, 255u);
 }
 
 Vec2 CBuildingBlocks_ImageSceneNode::GetCursorPosFromColor(const ColorB& rTargetColor) const
 {
-	const uint32 stepsX = (m_rImageDef->m_colorSearchStepX > 0u) ? m_rImageDef->m_colorSearchStepX : 1u;
-	const uint32 stepsY = (m_rImageDef->m_colorSearchStepY > 0u) ? m_rImageDef->m_colorSearchStepY : 1u;
+	if (m_rImageDef->m_colorSearchStepX == 0u || m_rImageDef->m_colorSearchStepY == 0u)
+	{
+		return Vec2(0.0f, 0.0f);
+	}
 
-	const float targetR = static_cast<float>(rTargetColor.r) / 255.0f;
-	const float targetG = static_cast<float>(rTargetColor.g) / 255.0f;
-	const float targetB = static_cast<float>(rTargetColor.b) / 255.0f;
+	const uint32 stepsX = m_rImageDef->m_colorSearchStepX;
+	const uint32 stepsY = m_rImageDef->m_colorSearchStepY;
+	const float inv255 = 1.0f / 255.0f;
+
+	const float targetR = static_cast<float>(rTargetColor.r) * inv255;
+	const float targetG = static_cast<float>(rTargetColor.g) * inv255;
+	const float targetB = static_cast<float>(rTargetColor.b) * inv255;
+	const float targetX = targetR * 0.412453f + targetG * 0.357580f + targetB * 0.180423f;
+	const float targetY = targetR * 0.212671f + targetG * 0.715160f + targetB * 0.072169f;
+	const float targetZ = targetR * 0.019334f + targetG * 0.119193f + targetB * 0.950227f;
 
 	Vec2 bestPos(0.0f, 0.0f);
 	float bestDistSq = FLT_MAX;
@@ -750,16 +883,27 @@ Vec2 CBuildingBlocks_ImageSceneNode::GetCursorPosFromColor(const ColorB& rTarget
 		for (uint32 ix = 0; ix < stepsX; ++ix)
 		{
 			const float u = static_cast<float>(ix) / static_cast<float>(stepsX);
-			const Color_tpl<float> sample = GetColorUnderCursor(Vec2(u, v));
-			const float dr = sample.r - targetR;
-			const float dg = sample.g - targetG;
-			const float db = sample.b - targetB;
-			const float distSq = dr * dr + dg * dg + db * db;
+			const ColorB sample = GetColorUnderCursor(Vec2(u, v));
+			const float sr = static_cast<float>(sample.r) * inv255;
+			const float sg = static_cast<float>(sample.g) * inv255;
+			const float sb = static_cast<float>(sample.b) * inv255;
+			const float sx = sr * 0.412453f + sg * 0.357580f + sb * 0.180423f;
+			const float sy = sr * 0.212671f + sg * 0.715160f + sb * 0.072169f;
+			const float sz = sr * 0.019334f + sg * 0.119193f + sb * 0.950227f;
+
+			const float dx = sx - targetX;
+			const float dy = sy - targetY;
+			const float dz = sz - targetZ;
+			const float distSq = dx * dx + dy * dy + dz * dz;
 			if (distSq < bestDistSq)
 			{
 				bestDistSq = distSq;
 				bestPos.x = u;
 				bestPos.y = v;
+				if (distSq <= 2.3841858e-7f)
+				{
+					return bestPos;
+				}
 			}
 		}
 	}

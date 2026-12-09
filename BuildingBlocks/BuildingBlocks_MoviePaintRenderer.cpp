@@ -6,6 +6,7 @@
 #include "BuildingBlocks/BuildingBlocks_Types.h"
 #include "EntityComponentUIPaintRenderNode.h"
 #include "PaintDrawCommands.h"
+#include "PaintManager.h"
 #include <CryCore/Assert/CigAssert.h>
 #include <CryMath/Cry_Vector2.h>
 #include <CryMath/Cry_Vector3.h>
@@ -45,52 +46,69 @@ void CBuildingBlocks_MoviePaintRenderer::OnActivate()
 
 	if (!m_rPaintService->IsHandleValid(m_movieHandle))
 	{
-		if (m_pPreviewScene == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-		}
-
+		const bool moviePlaying = m_rSceneNode->GetField(EBuildingBlocksBooleanField::MoviePlaying);
+		const int64 startTimeField = m_rSceneNode->GetField(EBuildingBlocksIntegerField::MovieStartTimeMs);
 		const CryStringT<char> filename = GetFilename();
-		if (filename.empty())
-		{
-			CryWarning(
-				VALIDATOR_MODULE_UI,
-				VALIDATOR_WARNING,
-				"[BuildingBlocks] %s : No movie path specified",
-				"CBuildingBlocks_MoviePaintRenderer::OnActivate");
-		}
-
 		CryStackStringT<char, 512> name = GetBaseObjectName().c_str();
 		name.append("_Movie");
+
+		CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 		const SPaintObjectCreationParams params(
 			name.c_str(),
 			&m_objectOrderKey,
 			m_pPreviewScene,
-			m_sortValue,
+			m_sortingLayerValue,
 			m_rSceneNode->DoesSortViaPivot(),
 			false,
 			0,
 			0);
 		m_rPaintService->CreateMovieObject(m_movieHandle, params, filename.c_str());
+		SetObjectDirty();
 
-		if (!filename.empty())
+		if (moviePlaying)
 		{
-			const bool autoPlay = m_rSceneNode->GetField(static_cast<EBuildingBlocksBooleanField::Enum>(53));
-			const bool isLooping = m_rMovieNode != nullptr && m_rMovieNode->IsLooping();
-			m_fileHandle = CBinkVideoManager::ref()->LoadVideo(filename.c_str(), m_pAudioInterface, !isLooping, autoPlay);
-			AddPaintCommand(m_movieHandle, SBuildingBlocks_PaintSetMovieVideoHandleCommand(m_fileHandle));
-			if (m_movieSeeks && m_rMovieNode != nullptr)
+			const bool hasStartOffset = m_rMovieNode->GetMovieSeeks() || !m_rMovieNode->m_movieList.empty();
+			if (m_fileHandle.value == 0)
 			{
-				m_movieDurationMs = CBinkVideoManager::ref()->GetDuration(m_fileHandle);
-				m_rMovieNode->SetMovieDuration(m_movieDurationMs);
+				m_fileHandle = CBinkVideoManager::ref()->LoadVideo(
+					m_rMovieNode->m_validPath.c_str(),
+					m_pAudioInterface,
+					!m_rMovieNode->m_movieList.empty(),
+					false);
+				AddPaintCommand(m_movieHandle, SBuildingBlocks_PaintSetMovieVideoHandleCommand(m_fileHandle));
 			}
-			if (autoPlay && m_fileHandle.value != 0)
+
+			float startTimeSec = 0.0f;
+			if (hasStartOffset)
 			{
-				const int64 movieOffset = (m_rMovieNode != nullptr) ? m_rMovieNode->GetMovieOffset() : 0;
-				StartVideo(static_cast<float>(movieOffset) / 1000.0f);
+				const int64 nowMs = gEnv->pTimer->GetFrameStartTime(ITimer::ETIMER_GAME).GetMilliSecondsAsInt64();
+				int64 movieStartTimeMs = startTimeField;
+				if (m_rMovieNode->m_rMovieDef->m_movieStartTimeMs > 0)
+				{
+					movieStartTimeMs = m_rMovieNode->m_rMovieDef->m_movieStartTimeMs;
+				}
+				int64 movieOffset = nowMs - movieStartTimeMs;
+				if (m_rMovieNode->m_validPath.empty())
+				{
+					CryWarning(
+						VALIDATOR_MODULE_UI,
+						VALIDATOR_WARNING,
+						"[BuildingBlocks] %s : No movie path specified",
+						"CBuildingBlocks_MoviePaintRenderer::OnActivate");
+				}
+				else
+				{
+					const int64 durationMs = CBinkVideoManager::ref()->GetDuration(m_rMovieNode->m_validPath.c_str());
+					if (durationMs > 0 && m_rMovieNode->IsLooping() && movieOffset >= durationMs)
+					{
+						movieOffset %= durationMs;
+					}
+				}
+				startTimeSec = static_cast<float>(movieOffset) / 1000.0f;
 			}
+
+			StartVideo(startTimeSec);
 		}
 	}
 }
@@ -157,30 +175,39 @@ void CBuildingBlocks_MoviePaintRenderer::OnUpdate()
 
 void CBuildingBlocks_MoviePaintRenderer::UpdatePath()
 {
-	if (m_rMovieNode == nullptr)
-	{
-		return;
-	}
+	OnDeactivate();
 
-	StopVideo();
-
-	const CryStringT<char>& validPath = m_rMovieNode->m_validPath;
-	if (!validPath.empty())
+	if (!m_rMovieNode->m_validPath.empty())
 	{
-		const bool isLooping = m_rMovieNode->IsLooping();
-		m_fileHandle = CBinkVideoManager::ref()->LoadVideo(validPath.c_str(), m_pAudioInterface, !isLooping, m_movieSeeks);
-		if (m_rPaintService->IsHandleValid(m_movieHandle))
-		{
-			AddPaintCommand(m_movieHandle, SBuildingBlocks_PaintSetMovieVideoHandleCommand(m_fileHandle));
-		}
+		OnActivate();
+		m_fileHandle = CBinkVideoManager::ref()->LoadVideo(
+			m_rMovieNode->m_validPath.c_str(),
+			m_pAudioInterface,
+			!m_rMovieNode->m_movieList.empty(),
+			m_movieSeeks);
+		AddPaintCommand(m_movieHandle, SBuildingBlocks_PaintSetMovieVideoHandleCommand(m_fileHandle));
 
 		const Vec2 size = m_rSceneNode->GetSize();
 		ResizeVideo(static_cast<int>(size.x), static_cast<int>(size.y));
 
+		float startTimeSec = 0.0f;
 		if (m_movieSeeks)
 		{
 			m_movieDurationMs = CBinkVideoManager::ref()->GetDuration(m_fileHandle);
-			m_rMovieNode->SetMovieDuration(m_movieDurationMs);
+			int64 movieOffset = m_rMovieNode->GetMovieOffset();
+			if (m_rMovieNode->IsLooping()
+				&& m_movieDurationMs > 0
+				&& m_rSceneNode->GetField(EBuildingBlocksBooleanField::MoviePlaying)
+				&& movieOffset >= m_movieDurationMs)
+			{
+				movieOffset %= m_movieDurationMs;
+			}
+			startTimeSec = static_cast<float>(movieOffset) / 1000.0f;
+		}
+
+		if (m_rSceneNode->GetField(EBuildingBlocksBooleanField::MoviePlaying))
+		{
+			StartVideo(startTimeSec);
 		}
 	}
 }
@@ -254,14 +281,13 @@ void CBuildingBlocks_MoviePaintRenderer::UpdateTime()
 
 void CBuildingBlocks_MoviePaintRenderer::StartVideo(float startTime)
 {
-	if (m_fileHandle.value == 0)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_fileHandle;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_MoviePaintRenderer.cpp:242;[BuildingBlocks] Starting video without a loaded video present.");
-		return;
-	}
+	CRY_ASSERT_MESSAGE(m_fileHandle.value != 0, "[BuildingBlocks] Starting video without a loaded video present.");
 
+	const bool shouldLoop = m_rMovieNode->m_movieList.empty() && m_rMovieNode->IsLooping();
+	CBinkVideoManager::ref()->SetLooping(m_fileHandle, shouldLoop);
+	CBinkVideoManager::ref()->SetNeverSeeks(m_fileHandle, m_rMovieNode->GetNeverSeeks());
 	CBinkVideoManager::ref()->StartVideo(m_fileHandle, m_pAudioInterface, startTime);
+	CPaintManager::ref()->UpdateTextureData(GetFilename(), CBinkVideoManager::ref()->GetTexturePtr(m_fileHandle));
 }
 
 void CBuildingBlocks_MoviePaintRenderer::PauseVideo()
@@ -282,14 +308,10 @@ void CBuildingBlocks_MoviePaintRenderer::ResumeVideo()
 
 void CBuildingBlocks_MoviePaintRenderer::StopVideo()
 {
-	if (m_fileHandle.value == 0)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_fileHandle;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_MoviePaintRenderer.cpp:265;[BuildingBlocks] Stopping video without a loaded video present.");
-		return;
-	}
+	CRY_ASSERT_MESSAGE(m_fileHandle.value != 0, "[BuildingBlocks] Stopping video without a loaded video present.");
 
 	CBinkVideoManager::ref()->StopVideo(m_fileHandle);
+	CPaintManager::ref()->ClearTextureData(GetFilename());
 }
 
 void CBuildingBlocks_MoviePaintRenderer::ResizeVideo(int width, int height)

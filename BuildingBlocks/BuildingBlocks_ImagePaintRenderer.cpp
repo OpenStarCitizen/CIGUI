@@ -27,11 +27,7 @@ void CBuildingBlocks_ImagePaintRenderer::OnActivate()
 	CryStackStringT<char, 256> name = GetBaseObjectName();
 	name.append("_Image");
 
-	if (m_pPreviewScene == nullptr)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"m_pPreviewScene;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_BaseRenderer.cpp:55;[BuildingBlocks] : Accessing scene before assigned");
-	}
+	CRY_ASSERT_MESSAGE(m_pPreviewScene, "[BuildingBlocks] : Accessing scene before assigned");
 
 	const SPaintObjectCreationParams params(
 		name.c_str(),
@@ -49,13 +45,7 @@ void CBuildingBlocks_ImagePaintRenderer::OnActivate()
 		SetObjectDirty();
 		if (!CPaintManager::ref()->UpdateTextureData(m_filename, m_texturePtr))
 		{
-			if (!m_texturePtr || m_texturePtr->IsNoTexture())
-			{
-				cigHandleCodeAssertDynamicMessageImpl(
-					static_cast<EDevTeam>(34),
-					"m_texturePtr && !m_texturePtr->IsNoTexture();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ImagePaintRenderer.cpp:93;[BuildingBlocks] Texture Data does not exist for %s",
-					m_filename.c_str());
-			}
+			CRY_ASSERT_MESSAGE(m_texturePtr && !m_texturePtr->IsNoTexture(), "[BuildingBlocks] Texture Data does not exist for %s", m_filename.c_str());
 		}
 	}
 }
@@ -76,13 +66,7 @@ void CBuildingBlocks_ImagePaintRenderer::PrepareUpdate()
 
 		if (!CPaintManager::ref()->UpdateTextureData(m_filename, m_texturePtr))
 		{
-			if (!m_texturePtr || m_texturePtr->IsNoTexture())
-			{
-				cigHandleCodeAssertDynamicMessageImpl(
-					static_cast<EDevTeam>(34),
-					"m_texturePtr && !m_texturePtr->IsNoTexture();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ImagePaintRenderer.cpp:115;[BuildingBlocks] Texture Data does not exist for %s",
-					m_filename.c_str());
-			}
+			CRY_ASSERT_MESSAGE(m_texturePtr && !m_texturePtr->IsNoTexture(), "[BuildingBlocks] Texture Data does not exist for %s", m_filename.c_str());
 		}
 
 		SetObjectDirty();

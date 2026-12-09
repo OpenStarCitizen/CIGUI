@@ -11,16 +11,10 @@ class BuildingBlocks_ModularKit_def_AutoRegister : public IDataCoreStructureAuto
 public:
 	virtual void Register() override
 	{
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage("IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:982;Datacore Enums must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Enums must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (!pSystem || !pSystem->GetIDataCore())
-		{
-			cigHandleCodeAssertStaticMessage("GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:983;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 		pDC->RegisterEnumerable("BB_FillStyle", sizeof(EBuildingBlocks_FillStyle::Enum), EBuildingBlocks_FillStyle::DataCoreGetEnums(), "EBuildingBlocks_FillStyle");
@@ -37,15 +31,9 @@ public:
 		pDC->RegisterEnumerable("BB_TextureOrientation", sizeof(EBuildingBlocks_TextureOrientation::Enum), EBuildingBlocks_TextureOrientation::DataCoreGetEnums(), "EBuildingBlocks_TextureOrientation");
 		pDC->RegisterEnumerable("BB_FlipDirection", sizeof(EBuildingBlocks_FlipDirection::Enum), EBuildingBlocks_FlipDirection::DataCoreGetEnums(), "EBuildingBlocks_FlipDirection");
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage("IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:974;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
-		if (!pSystem || !pSystem->GetIDataCore())
-		{
-			cigHandleCodeAssertStaticMessage("GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:975;Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		SBuildingBlocks_ComponentLabelPropertiesDef::Register("BuildingBlocks_ComponentLabelProperties", pDC, false);
 		SBuildingBlocks_ComponentCaptionPropertiesDef::Register("BuildingBlocks_ComponentCaptionProperties", pDC, false);

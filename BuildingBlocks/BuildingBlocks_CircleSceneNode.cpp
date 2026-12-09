@@ -24,21 +24,10 @@ public:
 	{
 		CBuildingBlocks_CircleSceneNode::StaticInitialize();
 
-		if (!IDataCoreStructureAutoRegister::IsRegistering())
-		{
-			cigHandleCodeAssertStaticMessage(
-				"IDataCoreStructureAutoRegister::IsRegistering();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:"
-				"974;Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
-		}
+		CRY_ASSERT_MESSAGE(IDataCoreStructureAutoRegister::IsRegistering(), "Datacore Structs must be registered using DC_DECLARE_AUTO_REGISTER macro block!");
 
 		ISystem* const pSystem = gEnv ? gEnv->pSystem : nullptr;
-		if (pSystem == nullptr || pSystem->GetIDataCore() == nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"GetISystem() && GetISystem()->GetIDataCore();C:\\workspace\\CryEngine\\Code\\CryEngine\\CryCommon\\IDataCore.h:975"
-				";Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct "
-				"in appropriate module");
-		}
+		CRY_ASSERT_MESSAGE(GetISystem() && GetISystem()->GetIDataCore(), "Modules loaded before Datacore (including CryCommon) cannot use DC_DECLARE_AUTO_REGISTER. Please register struct in appropriate module");
 
 		IDataCore* const pDC = pSystem->GetIDataCore();
 
@@ -183,7 +172,7 @@ CBuildingBlocks_CircleSceneNode::CBuildingBlocks_CircleSceneNode(
 	, m_localMaxMeterClamp(rDef.m_maxMeterClamp)
 	, m_localFillStrokeWidth(rDef.m_fillStrokeWidth)
 	, m_localStartAngle(rDef.m_startAngle)
-	, m_localSegments(rDef.m_segments)
+	, m_localSegments(rDef.m_segments == 0 ? 1 : rDef.m_segments)
 	, m_localSegmentProgressBehavior(rDef.m_segmentProgressBehavior)
 	, m_localSegmentEasing(rDef.m_segmentEasing)
 	, m_localParallelGaps(rDef.m_parallelGaps)
@@ -325,7 +314,10 @@ void CBuildingBlocks_CircleSceneNode::OnPreCullChildrenNodes()
 
 void CBuildingBlocks_CircleSceneNode::OnUncullChildrenNodes()
 {
-	CreateNodes();
+	if (m_pStartAngleWidget == nullptr && m_pProgressAngleWidget == nullptr)
+	{
+		CreateNodes();
+	}
 }
 
 IBuildingBlocksRenderer* CBuildingBlocks_CircleSceneNode::CreateFlashRenderer(IBuildingBlocksFlashService& rFlashService)
@@ -353,20 +345,12 @@ void CBuildingBlocks_CircleSceneNode::CreateNodes()
 
 	if (m_rCircleDef->m_startAngleWidget.get() != nullptr)
 	{
-		if (m_pStartAngleWidget != nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"m_pStartAngleWidget == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CircleSceneNode.cpp:101;");
-		}
+		CRY_ASSERT(m_pStartAngleWidget == nullptr);
 		m_pStartAngleWidget = m_pEnvironment->CreateNode(m_rCircleDef->m_startAngleWidget.get(), this, m_namespaceURL, true);
 	}
 	if (m_rCircleDef->m_progressAngleWidget.get() != nullptr)
 	{
-		if (m_pProgressAngleWidget != nullptr)
-		{
-			cigHandleCodeAssertStaticMessage(
-				"m_pProgressAngleWidget == nullptr;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_CircleSceneNode.cpp:106;");
-		}
+		CRY_ASSERT(m_pProgressAngleWidget == nullptr);
 		m_pProgressAngleWidget = m_pEnvironment->CreateNode(m_rCircleDef->m_progressAngleWidget.get(), this, m_namespaceURL, true);
 	}
 }

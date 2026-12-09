@@ -105,15 +105,7 @@ Color_tpl<float> CBuildingBlocks_ImageFlashRenderer::GetPixelColour(float nx, fl
 		return color;
 	}
 
-	if (!(m_texturePtr->GetFlags() & FT_KEEP_CPU_VERSION))
-	{
-		cigHandleDataAssertDynamicMessageImpl(
-			m_rSceneNode->Development_GetAssetName(),
-			static_cast<EDevTeam>(34),
-			"m_texturePtr->GetFlags() & FT_KEEP_CPU_VERSION;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ImageFlashRenderer.cpp:113;[BuildingBlocks] %s : Texture '%s' isn't loaded to CPU",
-			"CBuildingBlocks_ImageFlashRenderer::GetPixelColour",
-			m_texturePtr->GetName());
-	}
+	CRY_ASSERT_DATA(m_rSceneNode->Development_GetAssetName(), static_cast<EDevTeam>(34), m_texturePtr->GetFlags() & FT_KEEP_CPU_VERSION, "[BuildingBlocks] %s : Texture '%s' isn't loaded to CPU", "CBuildingBlocks_ImageFlashRenderer::GetPixelColour", m_texturePtr->GetName());
 
 	if (m_rbgaImage.empty())
 	{
@@ -121,15 +113,7 @@ Color_tpl<float> CBuildingBlocks_ImageFlashRenderer::GetPixelColour(float nx, fl
 		const int height = m_texturePtr->GetHeight();
 		m_rbgaImage.resize(static_cast<size_t>(4 * width * height));
 		const bool bSuccess = m_texturePtr->DecompressToRGBA8(m_rbgaImage.data(), m_rbgaImage.size());
-		if (!bSuccess)
-		{
-			cigHandleDataAssertDynamicMessageImpl(
-				m_rSceneNode->Development_GetAssetName(),
-				static_cast<EDevTeam>(34),
-				"bSuccess;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_ImageFlashRenderer.cpp:120;[BuildingBlocks] %s : Texture '%s' isn't in the correct format to be used in a ColorPicker",
-				"CBuildingBlocks_ImageFlashRenderer::GetPixelColour",
-				m_texturePtr->GetName());
-		}
+		CRY_ASSERT_DATA(m_rSceneNode->Development_GetAssetName(), static_cast<EDevTeam>(34), bSuccess, "[BuildingBlocks] %s : Texture '%s' isn't in the correct format to be used in a ColorPicker", "CBuildingBlocks_ImageFlashRenderer::GetPixelColour", m_texturePtr->GetName());
 	}
 
 	if (!m_rbgaImage.empty())

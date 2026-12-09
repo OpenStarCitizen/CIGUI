@@ -330,7 +330,7 @@ void CBuildingBlocks_EnvironmentProbeRenderer::RenderDebugHelpers() const
 		pAuxGeom->SetRenderFlags(debugRenderFlags);
 
 		const ColorB sphereColor(237u, 130u, 237u, 255u);
-		const float radius = GetCalculatedScale() * m_rSceneNode->m_rDef->m_probeRadius;
+		const float radius = GetCalculatedScale();
 		pAuxGeom->DrawSphere(zoneTransform.t, radius, sphereColor, false, -1);
 		pAuxGeom->SetRenderFlags(prevRenderFlags);
 	}

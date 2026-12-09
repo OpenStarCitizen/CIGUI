@@ -42,11 +42,7 @@ unsigned int CBuildingBlocks_JobManager::AddJob(
 	CBuildingBlocks_SceneNode& rOwner,
 	const CigFunction<void()>& rCallback)
 {
-	if (!rCallback)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"rCallback;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_JobManager.cpp:47;");
-	}
+	CRY_ASSERT(rCallback);
 
 	if (m_isPaused && g_pCIGUICVars->ui_buildingBlocks.jobManagerMode != 0)
 	{
@@ -81,17 +77,11 @@ void CBuildingBlocks_JobManager::CancelJob(
 
 		if (it == m_jobs.end())
 		{
-			cigHandleCodeAssertDynamicMessageImpl(
-				"it != m_jobs.end();C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_JobManager.cpp:80;[BuildingBlocks] Job %u not found",
-				jobId);
+			CRY_ASSERT_MESSAGE(false, "[BuildingBlocks] Job %u not found", jobId);
 		}
 		else
 		{
-			if (&rOwner != it->m_pOwner)
-			{
-				cigHandleCodeAssertStaticMessage(
-					"&rOwner == it->m_pOwner;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_JobManager.cpp:83;[BuildingBlocks] Incorrect owner");
-			}
+			CRY_ASSERT_MESSAGE(&rOwner == it->m_pOwner, "[BuildingBlocks] Incorrect owner");
 			m_jobs.erase(it);
 		}
 
@@ -108,11 +98,7 @@ unsigned int CBuildingBlocks_JobManager::AddConstructionJob(
 	CBuildingBlocks_SceneNode& rOwner,
 	const CigFunction<void()>& rCallback)
 {
-	if (!rCallback)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"rCallback;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_JobManager.cpp:96;");
-	}
+	CRY_ASSERT(rCallback);
 
 	if (m_constructionJobId++ == static_cast<unsigned int>(-1))
 	{

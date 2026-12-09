@@ -43,11 +43,7 @@ void CBuildingBlocks_PreviewSceneService::SetRootParams(
 	const char* callerName)
 {
 	const Vec3 boundsSize = bounds.GetSize();
-	if (boundsSize.x <= FLT_EPSILON)
-	{
-		cigHandleCodeAssertStaticMessage(
-			"boundsSize.x <= 1.192092896e-07F;C:\\workspace\\CryEngine\\Code\\CryEngine\\CIGUI\\BuildingBlocks/BuildingBlocks_PreviewSceneService.cpp:54;[BuildingBlocks] Zero height (Z or Y axis) geometry bounds, please update the referenced geometry");
-	}
+	CRY_ASSERT_MESSAGE(boundsSize.x <= 1.192092896e-07F, "[BuildingBlocks] Zero height (Z or Y axis) geometry bounds, please update the referenced geometry");
 
 	const float effectiveHeight = (boundsSize.z > FLT_EPSILON) ? boundsSize.z : boundsSize.y;
 	const float uiScale = (sizeY > FLT_EPSILON && effectiveHeight > FLT_EPSILON) ? (effectiveHeight / sizeY) : 1.0f;
